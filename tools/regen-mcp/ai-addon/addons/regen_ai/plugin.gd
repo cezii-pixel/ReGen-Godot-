@@ -170,7 +170,7 @@ func _start_local_ai() -> void:
 
 func _save_config() -> bool:
     var endpoint := endpoint_edit.text.strip_edges()
-    if endpoint != ReGenLocalRuntime.SERVER_URL:
+    if endpoint != LocalRuntime.SERVER_URL:
         _set_status("ReGen AI only accepts its local loopback runtime.")
         return false
     var config := ConfigFile.new()
