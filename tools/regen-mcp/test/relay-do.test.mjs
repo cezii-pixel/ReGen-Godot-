@@ -129,3 +129,10 @@ test("Blender relay tasks accept only fixed operations and workspace-safe assets
   assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "blender_task", operation: "render_preview", output_path: "outside.png" } })).status, 400);
   assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "blender_task", operation: "animate_turntable", frames: 1 } })).status, 400);
 });
+
+test("Godot debug cycle accepts no arbitrary parameters", async () => {
+  const { relay, sessionId } = await setup();
+  const valid = await call(relay, "/enqueue", { sessionId, command: { type: "debug_cycle" } });
+  assert.equal(valid.status, 202);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "debug_cycle", script: "arbitrary" } })).status, 400);
+});
