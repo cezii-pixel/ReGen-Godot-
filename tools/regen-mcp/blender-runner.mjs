@@ -145,5 +145,28 @@ export async function runBlenderTask({ projectRoot, operation, assetPath, output
     child.once("error", reject);
     child.once("close", (code, signal) => resolve({ code, signal }));
   }).finally(() => clearTimeout(timer));
-  return { operation, executable: binary, exit_code: result.code, signal: result.signal, success: result.code === 0, timed_out: result.signal === "TIMEOUT", output_truncated: truncated, stdout, stderr, duration_ms: Date.now() - started, artifact: plan.outputPath && result.code === 0 ? plan.outputPath : null };
+  let success = result.code === 0;
+  let artifact = plan.outputPath && success ? plan.outputPath : null;
+  const stateFile = path.join(projectRoot, ".regen", "blender_scene.blend");
+  if (success && operation !== "version") {
+    try {
+      const state = await lstat(stateFile);
+      if (state.isSymbolicLink() || !state.isFile() || state.size < 1) throw new Error("Blender scene state file is missing or invalid.");
+      if (!artifact) artifact = stateFile;
+    } catch (error) {
+      success = false;
+      stderr += "\n" + error.message;
+    }
+  }
+  if (success && plan.outputPath) {
+    try {
+      const output = await lstat(plan.outputPath);
+      if (output.isSymbolicLink() || !output.isFile() || output.size < 1) throw new Error("Blender output artifact is missing or empty.");
+    } catch (error) {
+      success = false;
+      stderr += "\n" + error.message;
+      artifact = null;
+    }
+  }
+  return { operation, executable: binary, exit_code: result.code, signal: result.signal, success, timed_out: result.signal === "TIMEOUT", output_truncated: truncated, stdout, stderr, duration_ms: Date.now() - started, artifact };
 }
