@@ -13,6 +13,7 @@ on:
     paths:
       - "tools/regen-download-portal/**"
       - "tools/regen-store/**"
+      - "infra/workers/**"
       - "docs/REGEN_SERVICE_HOSTNAMES.md"
       - ".github/workflows/regen-services-check.yml"
   workflow_dispatch:
