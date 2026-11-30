@@ -71,6 +71,13 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
   },
   {
+    name: "regen_device_asset_import",
+    description: "Download a generated or supplied 3D model, animation, texture, or audio asset into the paired project. HTTPS host must be allowlisted in REGEN_ASSET_HOSTS; destination is restricted to assets/ subfolders; maximum 50 MiB; the local terminal must confirm the exact file before it is written.",
+    inputSchema: { type: "object", properties: { url: { type: "string", format: "uri", maxLength: 8192 }, path: { type: "string", minLength: 1, maxLength: 512 } }, required: ["url", "path"], additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
+  },
+  {
     name: "regen_device_engine_task",
     description: "Run one fixed Godot CLI operation on the paired local project: version, import, validate, smoke_test, export_debug, or export_release. Every operation requires confirmation in the local terminal. No arbitrary shell commands are accepted.",
     inputSchema: { type: "object", properties: { operation: { type: "string", enum: ["version", "import", "validate", "smoke_test", "export_debug", "export_release"] }, preset: { type: "string", maxLength: 80 }, output: { type: "string", maxLength: 240 } }, required: ["operation"], additionalProperties: false },
@@ -290,7 +297,12 @@ async function handle(request, env) {
         if (!sessionId || !/^[a-f0-9-]{36}$/i.test(sessionId)) throw new Error("MCP session ID missing. Reconnect and retry.");
         if (!/^[a-f0-9]{24}$/i.test(args.pairing_code || "")) throw new Error("Pairing code must contain 24 hexadecimal characters.");
         const paired = await relayCall(env, "/pair", { pairingHash: await sha256Hex(args.pairing_code.toLowerCase()), sessionId });
-        return rpc(id, textResult({ paired: true, device: paired.device, scope: "workspace files only" }), origin);
+        return rpc(id, textResult({ paired: true, device: paired.device, scope: "workspace files and allowlisted Godot and asset-import operations" }), origin);
+      }
+      if (params.name === "regen_device_asset_import") {
+        if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
+        const queued = await relayCall(env, "/enqueue", { sessionId, command: { type: "asset_import", url: args.url, path: args.path } });
+        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "The device agent downloads from an allowlisted HTTPS host, displays the file hash, and waits for IMPORT confirmation.", next: "After the import completes, call regen_device_engine_task with operation=import to let Godot process the new asset." }), origin);
       }
       if (params.name === "regen_device_engine_task") {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
