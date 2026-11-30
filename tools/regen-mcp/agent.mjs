@@ -4,7 +4,35 @@ import { randomBytes, createHash } from "node:crypto";
 import { mkdir, readFile, writeFile, readdir, lstat, realpath, open, rename, unlink } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
-import { resolveWorkspacePath } from "../regen-local-bridge/src/security.mjs";
+
+function parseRelativePath(value) {
+  if (typeof value !== "string" || value.length === 0 || value.length > 512) throw new Error("A relative workspace path is required (max 512 characters).");
+  if (value.includes("\\\\") || value.includes("\\0") || value.startsWith("/")) throw new Error("Only forward-slash relative paths are allowed.");
+  const parts = value.split("/");
+  if (parts.some((part) => !part || part === "." || part === "..")) throw new Error("Empty, dot, and parent path segments are not allowed.");
+  return parts;
+}
+async function resolveWorkspacePath(workspaceRoot, relativePath, { allowMissingLeaf = false } = {}) {
+  const parts = parseRelativePath(relativePath);
+  const canonicalRoot = await realpath(workspaceRoot);
+  let current = canonicalRoot;
+  for (let i = 0; i < parts.length; i += 1) {
+    current = path.join(current, parts[i]);
+    const leaf = i === parts.length - 1;
+    try {
+      const stat = await lstat(current);
+      if (stat.isSymbolicLink()) throw new Error("Symbolic links are not allowed.");
+      if (!leaf && !stat.isDirectory()) throw new Error("Parent path segment must be a directory.");
+      if (leaf && !stat.isFile() && !stat.isDirectory()) throw new Error("Unsupported filesystem entry.");
+    } catch (error) {
+      if (error.code === "ENOENT" && leaf && allowMissingLeaf) break;
+      throw error;
+    }
+  }
+  const parent = await realpath(path.dirname(current));
+  if (parent !== canonicalRoot && !parent.startsWith(canonicalRoot + path.sep)) throw new Error("Resolved path escaped the workspace.");
+  return { absolutePath: current };
+}
 
 const relay = (process.env.REGEN_RELAY_URL || "https://regen-engine-mcp.regen-engine.workers.dev").replace(/\/$/, "");
 const rootInput = process.env.REGEN_WORKSPACE_ROOT;
