@@ -23,7 +23,7 @@ Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent.
 - `regen_device_create_project_files`: create a reviewed batch of up to 40 new Godot project files (scenes, scripts, resources, and config), without overwriting existing files.
 - `regen_device_publish_github_release`: upload a build from `builds/` to a GitHub Release and publish it after local confirmation.
 - `regen_device_blender_task`: use fixed Blender operations for scene setup, model import, animation, rendering, and GLB export.
-- `regen_device_engine_task`: run a fixed Godot operation (`version`, `import`, `validate`, `smoke_test`, `export_debug`, `export_release`) after local terminal confirmation.
+- `regen_device_engine_task`: run a fixed Godot operation (`version`, `import`, `validate`, `smoke_test`, `export_debug`, `export_release`) after local terminal confirmation.\n- `regen_device_debug_cycle`: run validation followed by a headless smoke test and return parsed Godot errors/warnings. The assistant can then propose an approved patch and rerun the cycle.
 - `regen_device_asset_import`: download GLB/GLTF/FBX/OBJ models, animated GLB/GLTF/FBX files, textures, or audio into a project asset folder after host allowlisting and local confirmation.
 - `regen_device_job_status`: retrieve the result of an operation.
 - `regen_unpair_device`: revoke the device pairing for the current MCP session.
@@ -76,7 +76,7 @@ Set `REGEN_ASSET_HOSTS` to a comma-separated list of trusted asset download host
 
 After an asset import completes, call `regen_device_engine_task` with `operation=import` so Godot imports the new resource. Asset generation itself is performed by a connected 3D creation service or an external artist tool; this MCP tool securely transfers the resulting file into the project.
 
-## Godot tasks
+## Godot tasks\n\n`regen_device_debug_cycle` runs headless editor validation first and stops if it fails; otherwise it runs the 120-frame smoke test. It parses up to 100 unique ERROR/WARNING lines and extracts `res://` file paths and line numbers when present. It never edits source files. For a repair loop, review the diagnostics, use the separately confirmed file-write tool for the exact patch, and rerun the cycle.
 
 Set `REGEN_GODOT_BIN` if the Godot editor executable is not available as `godot` in `PATH`. Set `REGEN_BLENDER_BIN` if Blender is not available as `blender` in `PATH`. The project root must contain `project.godot`. Each task displays its operation and export details in the local terminal and runs only after the operator types `RUN`. The runner uses `spawn()` with `shell: false` and a fixed operation-to-argument map.
 
