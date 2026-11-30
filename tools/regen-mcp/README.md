@@ -24,17 +24,17 @@ Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent.
 
 ## Run the agent on Android / Termux
 
-Requirements: Node.js 20 or newer and a local ReGen project folder.
+Requirements: Node.js 20 or newer and a local project folder. The agent is a standalone file, so a full Godot repository clone is not required.
 
-From the repository checkout:
+In Termux, check `node -v` first. Then run:
 
 ```sh
-export REGEN_WORKSPACE_ROOT="$HOME/ReGenProjects/MyGame"
-export REGEN_DEVICE_LABEL="Android Termux"
-node tools/regen-mcp/agent.mjs
+mkdir -p "$HOME/ReGenProjects/MyGame"
+curl -fL "https://raw.githubusercontent.com/cezii-pixel/ReGen-Godot-/feature/local-bridge-v1/tools/regen-mcp/agent.mjs" -o "$HOME/regen-agent.mjs"
+REGEN_WORKSPACE_ROOT="$HOME/ReGenProjects/MyGame" REGEN_DEVICE_LABEL="Android Termux" node "$HOME/regen-agent.mjs"
 ```
 
-The agent prints a one-time 24-character pairing code. Keep the terminal session running and enter that code with the `regen_pair_device` MCP tool in the same ChatGPT MCP session. After pairing, use the workspace/list/read tools.
+Replace the example project folder with the actual folder you want ReGen MCP to access. If `curl` is not installed, install it with `pkg install curl`. The agent prints a one-time 24-character pairing code. Keep Termux running and enter that code with the `regen_pair_device` MCP tool in the same ChatGPT MCP session. After pairing, use the workspace/list/read tools.
 
 The agent polls the relay over outbound HTTPS, so the device does not need a public IP address, inbound port forwarding, or a domain of its own. It stores its local device credential in `~/.regen-agent/device.json` with restrictive file permissions. Keep that file private. If pairing has been revoked, remove that file and restart the agent to create a new pairing.
 
