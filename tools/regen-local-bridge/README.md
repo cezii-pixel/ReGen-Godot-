@@ -54,7 +54,7 @@ The source file is hashed before approval. The terminal shows the destination, b
 
     REGEN_BRIDGE_TOKEN="$REGEN_BRIDGE_TOKEN" REGEN_LOCAL_APPROVAL_KEY="$REGEN_LOCAL_APPROVAL_KEY" node src/cli.mjs approve-write scripts/player.gd ./player.gd
 
-The ticket is valid for 120 seconds and only for the approved path and content. A changed payload is rejected.
+The CLI submits the approved bytes immediately using the one-time ticket. It prints the final path, byte count, and SHA-256 only after the bridge confirms the write. The ticket is valid for 120 seconds and only for the approved path and content. A changed payload is rejected.
 
 ## ChatGPT integration status
 
