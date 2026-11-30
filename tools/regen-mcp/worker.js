@@ -162,7 +162,7 @@ function capabilities() {
     implemented: [
       "MCP Streamable HTTP endpoint and one-time paired-device relay",
       "Workspace-scoped file list and UTF-8 reads",
-      "Locally confirmed text writes",
+      "Locally confirmed text writes and reviewed multi-file project scaffolding",
       "Allowlisted HTTPS 3D model, animation, texture, and audio asset imports with local approval",
       "Allowlisted Godot CLI version, import, editor validation, headless smoke test, and debug/release export tasks",
       "Local terminal confirmation for every engine task",
