@@ -62,7 +62,7 @@ export class ReGenRelay {
       if (!command || !["workspace", "list", "read", "write", "engine_task", "asset_import"].includes(command.type)) return json({ error: "Unsupported operation." }, 400);
       if (["list", "read", "write"].includes(command.type) && !validPath(command.path)) return json({ error: "Invalid workspace-relative path." }, 400);
       if (command.type === "asset_import") {
-        if (typeof command.path !== "string" || command.path.length > 512 || command.path.startsWith("/") || command.path.includes("\\") || command.path.includes("\0")) return json({ error: "Invalid asset path." }, 400);
+        if (typeof command.path !== "string" || command.path.length > 512 || typeof command.url !== "string" || command.url.length > 8192 || command.path.startsWith("/") || command.path.includes("\\") || command.path.includes("\0")) return json({ error: "Invalid asset path." }, 400);
         const parts = command.path.split("/");
         const allowed = { models: [".glb", ".gltf", ".fbx", ".obj", ".mtl"], animations: [".glb", ".gltf", ".fbx"], textures: [".png", ".jpg", ".jpeg", ".webp", ".tga", ".exr"], audio: [".wav", ".ogg", ".mp3", ".flac"] };
         const category = parts[1];
