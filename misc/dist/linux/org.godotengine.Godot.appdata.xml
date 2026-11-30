@@ -9,16 +9,15 @@
   <launchable type="desktop-id">org.godotengine.Godot.desktop</launchable>
   <description>
     <p>
-      ReGen is an independent downstream engine based on the Godot Engine source. It is a feature-packed, multi-platform 2D and 3D game
-      engine. It provides a huge set of common tools, so you can just focus on
-      making your game without reinventing the wheel.
+      ReGen is an independent downstream engine based on the Godot Engine
+      source code. It provides a multi-platform 2D and 3D development
+      environment with an integrated editor.
     </p>
     <p>
-      ReGen is an independent downstream project based on the Godot Engine
-      source code. It retains the upstream MIT license and applicable
-      third-party notices. ReGen is not an official Godot release.
+      ReGen retains the upstream MIT license and applicable third-party
+      notices. It is not an official Godot release.
     </p>
-  </description>
+  </description>n>
   <screenshots>
     <screenshot type="default" width="1279" height="758">
       <caption>Example of the Godot editor inherited as ReGen's upstream foundation</caption>
