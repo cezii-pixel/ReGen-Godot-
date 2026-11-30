@@ -297,7 +297,12 @@ func _physics_process(delta: float) -> void:
     player.move_and_slide()
 `;
 
-  const controls = perspective === "2d" ? "Use WASD or the arrow keys to move." : "Use WASD or the arrow keys to move, Space to jump, hold the right mouse button to orbit the camera, and press Esc to release the mouse.";
+  const mobileTarget = platform === "android" || platform === "ios" || platform === "desktop-and-mobile";
+  const controls = perspective === "2d"
+    ? (mobileTarget ? "Use WASD or arrow keys on desktop, or the on-screen D-pad on Android/iOS." : "Use WASD or the arrow keys to move.")
+    : (mobileTarget
+      ? "Use WASD or arrow keys and Space on desktop. Android/iOS includes a touch D-pad and jump button; drag the right side to orbit the camera."
+      : "Use WASD or arrow keys to move, Space to jump, hold the right mouse button to orbit the camera, and press Esc to release the mouse.");
   return [
     { path: "project.godot", content: project },
     { path: scenePath, content: scene },
