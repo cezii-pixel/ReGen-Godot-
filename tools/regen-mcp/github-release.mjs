@@ -49,8 +49,9 @@ export async function publishGithubRelease({ workspaceRoot, repository, tag, tit
   const stat = await lstat(file);
   if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("Release artifact must be a regular file.");
   if (stat.size < 1 || stat.size > MAX_RELEASE_ASSET_BYTES) throw new Error("Release artifact must be between 1 byte and 500 MiB.");
-  const bytes = await (await import("node:fs/promises")).readFile(file);
-  const digest = createHash("sha256").update(bytes).digest("hex");
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  const digest = hash.digest("hex");
   const preview = { repository, tag, title: request.title, artifact: artifactPath, bytes: stat.size, sha256: digest };
   if (typeof confirm !== "function" || !await confirm(preview)) return { published: false, approved: false, preview };
   const headers = {
@@ -75,8 +76,9 @@ export async function publishGithubRelease({ workspaceRoot, repository, tag, tit
   uploadUrl.searchParams.set("name", path.basename(file));
   const uploadResponse = await fetchImpl(uploadUrl, {
     method: "POST",
-    headers: { ...headers, "content-type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream", "content-length": String(bytes.length) },
-    body: bytes,
+    headers: { ...headers, "content-type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream", "content-length": String(stat.size) },
+    body: createReadStream(file),
+    duplex: "half",
     signal: AbortSignal.timeout(10 * 60 * 1000)
   });
   const uploaded = await uploadResponse.json().catch(() => ({}));
