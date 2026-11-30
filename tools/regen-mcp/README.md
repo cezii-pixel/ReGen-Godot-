@@ -19,7 +19,8 @@ Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent.
 - `regen_device_list`: list a directory in the project.
 - `regen_device_read`: read UTF-8 text files up to 1 MiB.
 - `regen_device_write`: queue a text-file write up to 512 KiB.
-- `regen_device_create_game_project`: generate a four-file Godot 4 starter project with a runnable 2D or 3D main scene and demo script.
+- `regen_device_create_game_project`: generate a 2D or 3D starter project with a runnable scene, controller, README, and bundled ReGen AI editor dock.
+- `regen_device_install_ai_addon`: install or update the ReGen AI dock in an existing project after local confirmation.
 - `regen_device_create_project_files`: create a reviewed batch of up to 40 new Godot project files (scenes, scripts, resources, and config), without overwriting existing files.
 - `regen_device_publish_github_release`: upload a build from `builds/` to a GitHub Release and publish it after local confirmation.
 - `regen_device_blender_task`: use fixed Blender operations for scene setup, model import, animation, rendering, and GLB export.
@@ -46,6 +47,20 @@ Replace the example project folder with the actual folder you want ReGen MCP to 
 
 The agent polls the relay over outbound HTTPS, so the device does not need a public IP address, inbound port forwarding, or a domain of its own. After registration, the relay returns a pending state to valid device credentials until the MCP client redeems the one-time code; the agent remains running and prints a waiting message instead of treating this expected state as an authentication failure. It stores its local device credential in `~/.regen-agent/device.json` with restrictive file permissions. Keep that file private. If pairing has been revoked or the one-time code expired, remove that file and restart the agent to create a new pairing.
 
+
+## ReGen AI project agent
+
+New starter projects include a bottom-panel editor addon named **ReGen AI**. Existing projects can install it with `regen_device_install_ai_addon`; the paired local agent backs up replaced files and requires the operator to type `INSTALL`.
+
+The first agent release supports:
+- Project-aware planning using a bounded snapshot of project files.
+- Generating and iterating on GDScript, C#, scenes, resources, shaders, UI and gameplay systems.
+- Procedural 3D scene/model construction and AnimationPlayer-based animation resources authored as Godot text resources.
+- Reviewed file patches: the proposed paths and source are shown in the editor, existing files are backed up, and nothing is applied until the user confirms.
+- OpenAI-compatible chat-completions endpoints, including a hosted provider or a local model server such as Ollama. Configure the full endpoint URL, model ID and optional API key in the dock. Credentials are stored in the editor's local `user://regen_ai.cfg`, not in the game project or source repository.
+
+This is an extensible foundation, not a promise of one-click AAA production. The current dock does not generate binary GLB/FBX character models by itself, run Blender jobs, operate the game UI autonomously, or guarantee production-grade performance and quality. Those capabilities need dedicated asset-provider integrations, the local Blender/Godot pipeline, repeated playtesting, profiling and human art direction. A model provider may charge for usage; a local model avoids per-request API billing but needs compatible hardware and sufficient memory.
+
 ## Blender 3D and animation tasks
 
 Set `REGEN_BLENDER_BIN` if Blender is not available as `blender` in `PATH`. The Blender task runner uses `spawn()` with `shell: false` and a fixed operation map. It does not accept user-supplied Python or arbitrary commands. Supported operations:
@@ -65,7 +80,7 @@ Set `REGEN_GITHUB_REPO` to `owner/repository` and set `REGEN_GITHUB_TOKEN` only 
 
 ## Starter game project
 
-`regen_device_create_game_project` creates a minimal Godot 4 starter in the paired workspace: `project.godot`, a 2D or 3D main scene, a GDScript controller, and a README. The 2D starter draws a bounded player marker controlled by the built-in arrow-key actions. The 3D starter creates a collision-backed floor, a capsule player using `CharacterBody3D`, a follow camera with mouse orbit, basic lighting, WASD/arrow movement, and jump input. Android/iOS targets also receive an on-screen D-pad and jump button; drag the right side of the 3D view to orbit the camera. On desktop, right-click to capture the mouse for camera orbit and press Esc to release it. Choose an empty workspace folder because the operation refuses to overwrite any existing file. After local confirmation, run `regen_device_engine_task` with `operation=validate` and `operation=smoke_test`.
+`regen_device_create_game_project` creates a minimal Godot 4 starter in the paired workspace: `project.godot`, a 2D or 3D main scene, a GDScript controller, a README, and the ReGen AI editor addon (enabled by default). The 2D starter draws a bounded player marker controlled by the built-in arrow-key actions. The 3D starter creates a collision-backed floor, a capsule player using `CharacterBody3D`, a follow camera with mouse orbit, basic lighting, WASD/arrow movement, and jump input. Android/iOS targets also receive an on-screen D-pad and jump button; drag the right side of the 3D view to orbit the camera. On desktop, right-click to capture the mouse for camera orbit and press Esc to release it. Choose an empty workspace folder because the operation refuses to overwrite any existing file. After local confirmation, run `regen_device_engine_task` with `operation=validate` and `operation=smoke_test`.
 
 ## Project scaffolding
 
