@@ -246,7 +246,7 @@ async function runBlenderOperation(command) {
 }
 
 
-const AI_ADDON_REVISION = "98f2631712af28264383ee8baab26018b8288dd4";
+const AI_ADDON_REVISION = "4202e6ca165f00047b4bffa03e5b91b0c96d53f1";
 
 async function installAiAddon(command) {
   if (command.revision !== AI_ADDON_REVISION) throw new Error("Untrusted ReGen AI addon revision.");
@@ -278,7 +278,7 @@ async function installAiAddon(command) {
 
   const base = "https://raw.githubusercontent.com/cezii-pixel/ReGen-Godot-/" + AI_ADDON_REVISION + "/tools/regen-mcp/ai-addon/addons/regen_ai/";
   const downloads = [];
-  for (const file of ["plugin.cfg", "plugin.gd", "local_runtime.gd"]) {
+  for (const file of ["plugin.cfg", "plugin.gd", "local_runtime.gd", "model_manager.gd"]) {
     const response = await fetch(base + file, { redirect: "error" });
     if (!response.ok) throw new Error("Could not download pinned ReGen AI addon source (" + file + ").");
     const bytes = new Uint8Array(await response.arrayBuffer());
