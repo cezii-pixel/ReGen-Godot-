@@ -28,7 +28,7 @@ jobs:
           node --check tools/regen-mcp/relay-do.js
           node --check tools/regen-mcp/agent.mjs
           node --check tools/regen-mcp/engine-runner.mjs
-          node --check tools/regen-mcp/asset-import.mjs
+          node --check tools/regen-mcp/asset-import.mjs\n          node --check tools/regen-mcp/project-writer.mjs
 
       - name: Test fixed Godot runner command safety
         run: node --test tools/regen-mcp/*.test.mjs tools/regen-mcp/test/*.test.mjs
