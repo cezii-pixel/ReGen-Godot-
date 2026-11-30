@@ -1,0 +1,36 @@
+name: ReGen AI Addon Validation
+
+on:
+  push:
+    branches: [feature/game-pipeline-v1]
+    paths:
+      - "tools/regen-mcp/ai-addon/**"
+      - ".github/workflows/regen-ai-addon-check.yml"
+  pull_request:
+    paths:
+      - "tools/regen-mcp/ai-addon/**"
+      - ".github/workflows/regen-ai-addon-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parse-and-load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Godot headless
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot"
+          curl -fsSL https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.5.1-stable_linux.x86_64"
+      - name: Parse scripts and load editor plugin
+        run: |
+          "$RUNNER_TEMP/godot/Godot_v4.5.1-stable_linux.x86_64" --headless --editor --path tools/regen-mcp/ai-addon --quit
+      - name: Verify offline-only endpoint policy
+        run: |
+          ! grep -R -n -E 'api\.openai\.com|Authorization: Bearer|api_key' tools/regen-mcp/ai-addon/addons/regen_ai
+          grep -q '127.0.0.1:8080' tools/regen-mcp/ai-addon/addons/regen_ai/local_runtime.gd
