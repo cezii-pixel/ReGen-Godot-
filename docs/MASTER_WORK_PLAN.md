@@ -53,10 +53,11 @@
 
 - [x] Add Linux editor build and runtime smoke-test workflow.
 - [x] Add Android ARM64 editor APK build and artifact workflow.
+- [x] Add Android ARM64 debug/release export-template build and artifact workflow.
 - [ ] Add formatting/static checks and Windows build workflow.
-- [ ] Add Windows build workflow and expand Android CI to export templates and additional architectures.
+- [ ] Add Windows build workflow and expand Android CI to additional architectures.
 - [ ] Cache SCons and dependency artifacts safely to reduce build time.
-- [x] Publish Linux editor and Android APK build artifacts when CI succeeds.
+- [x] Configure Linux editor and Android APK/export-template artifact uploads on successful CI runs.
 - [ ] Publish structured test reports and build diagnostics.
 - [ ] Define version scheme: major.minor.patch-channel plus upstream base reference.
 - [ ] Add regression smoke tests for startup, project loading, scene loading, resource import, and rendering.
