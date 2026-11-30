@@ -60,6 +60,7 @@
 #include "main/main.h"
 #include "scene/gui/check_box.h"
 #include "scene/gui/flow_container.h"
+#include "scene/gui/label.h"
 #include "scene/gui/line_edit.h"
 #include "scene/gui/margin_container.h"
 #include "scene/gui/menu_bar.h"
@@ -256,11 +257,12 @@ void ProjectManager::_update_theme(bool p_skip_creation) {
 	// Update styles.
 	{
 		const int top_bar_separation = get_theme_constant("top_bar_separation", EditorStringName(Editor));
-		root_container->add_theme_constant_override("margin_left", top_bar_separation);
-		root_container->add_theme_constant_override("margin_top", top_bar_separation);
-		root_container->add_theme_constant_override("margin_bottom", top_bar_separation);
-		root_container->add_theme_constant_override("margin_right", top_bar_separation);
-		main_vbox->add_theme_constant_override("separation", top_bar_separation);
+		const int regen_content_inset = top_bar_separation + 3 * EDSCALE;
+		root_container->add_theme_constant_override("margin_left", regen_content_inset);
+		root_container->add_theme_constant_override("margin_top", regen_content_inset);
+		root_container->add_theme_constant_override("margin_bottom", regen_content_inset);
+		root_container->add_theme_constant_override("margin_right", regen_content_inset);
+		main_vbox->add_theme_constant_override("separation", top_bar_separation + 2 * EDSCALE);
 
 		background_panel->add_theme_style_override(SceneStringName(panel), get_theme_stylebox("Background", EditorStringName(EditorStyles)));
 		main_view_container->add_theme_style_override(SceneStringName(panel), get_theme_stylebox("panel_container", "ProjectManager"));
@@ -1572,6 +1574,7 @@ ProjectManager::ProjectManager() {
 		title_bar_logo = memnew(Button);
 		title_bar_logo->set_flat(true);
 		title_bar_logo->set_tooltip_text(TTR("About ReGen"));
+		title_bar_logo->set_custom_minimum_size(Size2(136, 32) * EDSCALE);
 		left_hbox->add_child(title_bar_logo);
 		title_bar_logo->connect(SceneStringName(pressed), callable_mp(this, &ProjectManager::_show_about));
 
@@ -1649,6 +1652,23 @@ ProjectManager::ProjectManager() {
 		local_projects_vb = memnew(VBoxContainer);
 		local_projects_vb->set_name("LocalProjectsTab");
 		_add_main_view(MAIN_VIEW_PROJECTS, TTRC("Projects"), Ref<Texture2D>(), local_projects_vb);
+
+		// ReGen welcome header.
+		{
+			VBoxContainer *welcome_header = memnew(VBoxContainer);
+			welcome_header->set_name("ReGenWelcomeHeader");
+			welcome_header->add_theme_constant_override("separation", 3 * EDSCALE);
+			local_projects_vb->add_child(welcome_header);
+
+			Label *welcome_title = memnew(Label(TTRC("Welcome to ReGen")));
+			welcome_title->add_theme_font_override(SceneStringName(font), theme->get_font(SNAME("bold"), EditorStringName(EditorFonts)));
+			welcome_title->add_theme_font_size_override(SceneStringName(font_size), 22 * EDSCALE);
+			welcome_header->add_child(welcome_title);
+
+			Label *welcome_subtitle = memnew(Label(TTRC("Your projects, ready to build.")));
+			welcome_subtitle->add_theme_color_override(SceneStringName(font_color), theme->get_color(SNAME("font_disabled_color"), EditorStringName(Editor)));
+			welcome_header->add_child(welcome_subtitle);
+		}
 
 		// Project list's top bar.
 		{
