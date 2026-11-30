@@ -87,6 +87,10 @@ export function createBridgeServer({ workspaceRoot, accessToken, approvalKey, ho
           return send(res, 400, { error: "Approval requires operation=file.write, path, and SHA-256." });
         }
         await resolveWorkspacePath(workspaceRoot, body.path, { allowMissingLeaf: true });
+        for (const [key, value] of approvals) {
+          if (value.expiresAt < Date.now()) approvals.delete(key);
+        }
+        if (approvals.size >= 128) return send(res, 429, { error: "Too many pending local approvals." });
         const ticket = randomBytes(32).toString("hex");
         approvals.set(ticket, { path: body.path, sha256: body.sha256.toLowerCase(), expiresAt: Date.now() + APPROVAL_TTL_MS });
         return send(res, 201, { approval_ticket: ticket, expires_in_seconds: APPROVAL_TTL_MS / 1000 });
@@ -100,6 +104,15 @@ export function createBridgeServer({ workspaceRoot, accessToken, approvalKey, ho
           return send(res, 403, { error: "A valid, unexpired local approval for this exact path is required." });
         }
         const data = await readBody(req);
+        if (data.includes(0)) {
+          approvals.delete(ticket);
+          return send(res, 415, { error: "Binary file writes are not supported." });
+        }
+        try { new TextDecoder("utf-8", { fatal: true }).decode(data); }
+        catch {
+          approvals.delete(ticket);
+          return send(res, 415, { error: "File content must be valid UTF-8." });
+        }
         const digest = createHash("sha256").update(data).digest("hex");
         if (digest !== approval.sha256) {
           approvals.delete(ticket);
