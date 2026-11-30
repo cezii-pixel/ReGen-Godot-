@@ -304,7 +304,7 @@ async function handle(request, env) {
       protocolVersion: selected,
       capabilities: { tools: { listChanged: false } },
       serverInfo: SERVER,
-      instructions: "Pair a local ReGen agent with regen_pair_device. Workspace operations are limited to the configured project root. File writes and fixed Godot CLI tasks require local terminal confirmation. Arbitrary shell execution is not exposed."
+      instructions: "Pair a local ReGen agent with regen_pair_device. Workspace operations are limited to the configured project root. File writes, project creation, asset imports, and fixed Godot/Blender tasks require local terminal confirmation. Arbitrary shell and user-supplied Python execution are not exposed."
     }}), { status: 200, headers: { ...responseHeaders(origin), "mcp-session-id": sessionId } });
   }
   const protocol = request.headers.get("MCP-Protocol-Version") || "2025-03-26";
@@ -328,7 +328,7 @@ async function handle(request, env) {
         if (!sessionId || !/^[a-f0-9-]{36}$/i.test(sessionId)) throw new Error("MCP session ID missing. Reconnect and retry.");
         if (!/^[a-f0-9]{24}$/i.test(args.pairing_code || "")) throw new Error("Pairing code must contain 24 hexadecimal characters.");
         const paired = await relayCall(env, "/pair", { pairingHash: await sha256Hex(args.pairing_code.toLowerCase()), sessionId });
-        return rpc(id, textResult({ paired: true, device: paired.device, scope: "workspace files and allowlisted Godot and asset-import operations" }), origin);
+        return rpc(id, textResult({ paired: true, device: paired.device, scope: "workspace files, project creation, asset imports, and allowlisted Godot/Blender operations" }), origin);
       }
       if (params.name === "regen_device_publish_github_release") {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
