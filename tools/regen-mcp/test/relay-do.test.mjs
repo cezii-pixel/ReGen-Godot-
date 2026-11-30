@@ -119,3 +119,13 @@ test("GitHub release publishing only accepts a safe builds artifact and release 
     type: "publish_release", tag: "v1.0.1", title: "Game", notes: "", artifact_path: "../outside.apk"
   } })).status, 400);
 });
+
+test("Blender relay tasks accept only fixed operations and workspace-safe assets", async () => {
+  const { relay, sessionId } = await setup();
+  const valid = await call(relay, "/enqueue", { sessionId, command: { type: "blender_task", operation: "animate_turntable", frames: 120 } });
+  assert.equal(valid.status, 202);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "blender_task", operation: "python", script: "import os" } })).status, 400);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "blender_task", operation: "import_asset", asset_path: "../outside.glb" } })).status, 400);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "blender_task", operation: "render_preview", output_path: "outside.png" } })).status, 400);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "blender_task", operation: "animate_turntable", frames: 1 } })).status, 400);
+});
