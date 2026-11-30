@@ -146,7 +146,25 @@ jobs:
           if (!complete.ok) throw new Error('Device result submission failed: ' + await complete.text());
           const status = await call(4,'regen_device_job_status',{job_id:queued.job_id});
           if (status.status !== 'completed' || status.result?.workspace !== 'CI test') throw new Error('MCP could not read completed job result.');
-          await call(5,'regen_unpair_device');
+
+          const game = await call(6,'regen_device_create_game_project',{title:'CI Starter',perspective:'3d',platform:'desktop'});
+          const gamePoll = await fetch(base + '/device/poll', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({deviceId,tokenHash:hash(token)})});
+          const gameJob = (await gamePoll.json()).job;
+          const gamePaths = (gameJob?.command?.files || []).map(file => file.path);
+          if (!game?.job_id || gameJob?.command?.type !== 'project_files' || !gamePaths.includes('project.godot') || !gamePaths.includes('scenes/Main3D.tscn')) throw new Error('Starter game project was not queued with expected files.');
+          await fetch(base + '/device/result', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({deviceId,tokenHash:hash(token),jobId:game.job_id,result:{approved:true,created:gamePaths}})});
+          const gameStatus = await call(7,'regen_device_job_status',{job_id:game.job_id});
+          if (gameStatus.status !== 'completed') throw new Error('Starter project job status did not complete.');
+
+          const blender = await call(8,'regen_device_blender_task',{operation:'setup_scene'});
+          const blenderPoll = await fetch(base + '/device/poll', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({deviceId,tokenHash:hash(token)})});
+          const blenderJob = (await blenderPoll.json()).job;
+          if (!blender?.job_id || blenderJob?.command?.type !== 'blender_task' || blenderJob.command.operation !== 'setup_scene') throw new Error('Blender task was not queued with the fixed operation.');
+          await fetch(base + '/device/result', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({deviceId,tokenHash:hash(token),jobId:blender.job_id,result:{success:true,operation:'setup_scene'}})});
+          const blenderStatus = await call(9,'regen_device_job_status',{job_id:blender.job_id});
+          if (blenderStatus.status !== 'completed') throw new Error('Blender task job status did not complete.');
+
+          await call(10,'regen_unpair_device');
           console.log('Paired relay roundtrip passed.');
           NODE
 
