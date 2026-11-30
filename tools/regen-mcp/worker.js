@@ -173,7 +173,8 @@ function capabilities() {
       "Allowlisted HTTPS 3D model, animation, texture, and audio asset imports with local approval",
       "Allowlisted Godot CLI version, import, editor validation, headless smoke test, and debug/release export tasks",
       "Local terminal confirmation for every engine task",
-      "Locally approved GitHub Release publishing with device-only credentials",\n      "No arbitrary shell command interface"
+      "Locally approved GitHub Release publishing with device-only credentials",
+      "No arbitrary shell command interface"
     ],
     not_yet_implemented: [
       "Godot Editor GUI automation and live scene manipulation",
