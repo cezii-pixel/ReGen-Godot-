@@ -155,6 +155,7 @@ async function route(request, env) {
   if (apiPath.startsWith("/downloads/")) {
     const key = decodeURIComponent(apiPath.slice("/downloads/".length));
     if (!key || key.includes("..") || key.includes("/")) return json({ error: "Invalid package key" }, 400);
+    if (!env.PACKAGES) return json({ error: "Package delivery is not enabled yet. R2 storage must be activated for this account." }, 503);
     const object = await env.PACKAGES.get(key);
     if (!object) return json({ error: "Package not found" }, 404);
     const headers = new Headers();
