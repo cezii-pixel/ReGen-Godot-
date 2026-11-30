@@ -119,7 +119,7 @@ jobs:
 
       - name: Build ReGen Android editor native libraries
         run: |
-          scons platform=android target=editor arch=arm64 production=yes generate_android_binaries=yes -j2
+          scons platform=android target=editor arch=arm64 production=yes generate_android_binaries=yes swappy=no -j2
 
       - name: Build Android editor APK
         working-directory: platform/android/java
