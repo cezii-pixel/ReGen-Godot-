@@ -184,4 +184,4 @@ A task is not complete merely because code was committed. It is complete only wh
 
 ## 7. Current status note
 
-This plan is a work breakdown, not a claim that all phases are implemented. The repository currently contains initial ReGen branding changes on top of a Godot 4.8-rc-derived source baseline. Full platform branding, CI build verification, renderer changes, subsystem extensions, and release validation remain future work.
+This plan is a work breakdown, not a claim that all phases are implemented. The repository contains initial ReGen branding changes and the first native module, `modules/regen_core`, on top of a Godot 4.8-rc-derived source baseline. The module and Linux build workflow are documented in [ENGINEERING_AUDIT.md](ENGINEERING_AUDIT.md). Full platform branding, a successful CI build, renderer changes, broader subsystem extensions, and release validation remain future work.
