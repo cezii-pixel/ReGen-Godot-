@@ -40,7 +40,8 @@
 - [ ] Verify Linux icon packaging and desktop installation.
 - [ ] Update Windows application metadata, icon, executable naming, and installer references.
 - [ ] Update macOS bundle identity, icon, and signing/build metadata.
-- [ ] Update Android app label, launcher/adaptive icons, splash screen, package metadata, and export-template branding.
+- [x] Update Android editor app label, application ID, and launcher icon.
+- [ ] Rebrand Android splash screen and export-template/application branding.
 - [ ] Update iOS bundle display name, icon assets, and signing metadata.
 - [ ] Search for user-visible Godot naming that should become ReGen; preserve legal attribution and upstream credits.
 
@@ -50,10 +51,13 @@
 
 **Priority: P0 · Must precede major subsystem work**
 
-- [ ] Add CI jobs for formatting/static checks and a minimal editor build.
-- [ ] Add platform build matrix for Linux and Windows first; add Android when SDK/NDK secrets and runners are available.
+- [x] Add Linux editor build and runtime smoke-test workflow.
+- [x] Add Android ARM64 editor APK build and artifact workflow.
+- [ ] Add formatting/static checks and Windows build workflow.
+- [ ] Add Windows build workflow and expand Android CI to export templates and additional architectures.
 - [ ] Cache SCons and dependency artifacts safely to reduce build time.
-- [ ] Publish build logs and test results as CI artifacts.
+- [x] Publish Linux editor and Android APK build artifacts when CI succeeds.
+- [ ] Publish structured test reports and build diagnostics.
 - [ ] Define version scheme: major.minor.patch-channel plus upstream base reference.
 - [ ] Add regression smoke tests for startup, project loading, scene loading, resource import, and rendering.
 - [ ] Document reproducible local build commands and pinned toolchain versions.
