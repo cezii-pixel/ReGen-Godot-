@@ -1,0 +1,53 @@
+name: ReGen MCP smoke test
+
+on:
+  push:
+    paths:
+      - "tools/regen-mcp/**"
+      - ".github/workflows/regen-mcp-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Check Worker health endpoint
+        run: |
+          curl --fail --silent --show-error \
+            https://regen-engine.regen-engine.workers.dev/health \
+            | tee /tmp/health.json
+          node -e "const x=require('/tmp/health.json'); if(!x.ok || x.server.name!=='regen-engine-mcp') process.exit(1)"
+
+      - name: Check MCP initialize
+        run: |
+          curl --fail --silent --show-error -X POST \
+            -H 'content-type: application/json' \
+            --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"regen-ci","version":"1.0.0"}}}' \
+            https://regen-engine.regen-engine.workers.dev/mcp \
+            | tee /tmp/initialize.json
+          node -e "const x=require('/tmp/initialize.json'); if(x.result?.serverInfo?.name!=='regen-engine-mcp') process.exit(1)"
+
+      - name: Check MCP tool discovery
+        run: |
+          curl --fail --silent --show-error -X POST \
+            -H 'content-type: application/json' \
+            --data '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+            https://regen-engine.regen-engine.workers.dev/mcp \
+            | tee /tmp/tools.json
+          node -e "const x=require('/tmp/tools.json'); const n=(x.result?.tools||[]).map(t=>t.name); for(const t of ['regen_engine_info','regen_capabilities','regen_project_blueprint']) if(!n.includes(t)) process.exit(1)"
+
+      - name: Check project blueprint tool
+        run: |
+          curl --fail --silent --show-error -X POST \
+            -H 'content-type: application/json' \
+            --data '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"regen_project_blueprint","arguments":{"title":"Smoke Test","genre":"Puzzle","platform":"desktop","description":"CI protocol check","perspective":"2d"}}}' \
+            https://regen-engine.regen-engine.workers.dev/mcp \
+            | tee /tmp/blueprint.json
+          node -e "const x=require('/tmp/blueprint.json'); const t=x.result?.content?.[0]?.text||''; if(!t.includes('blueprint_only') || !t.includes('Main2D.tscn')) process.exit(1)"
