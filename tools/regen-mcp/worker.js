@@ -71,6 +71,13 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
   },
   {
+    name: "regen_device_publish_github_release",
+    description: "Publish a local build artifact to a GitHub Release in the repository configured by REGEN_GITHUB_REPO. The local device must have REGEN_GITHUB_TOKEN with repository Contents write permission. Only files under builds/ can be published, up to 500 MiB, and the local terminal requires PUBLISH confirmation. The token never leaves the device.",
+    inputSchema: { type: "object", properties: { tag: { type: "string", minLength: 1, maxLength: 80 }, title: { type: "string", minLength: 1, maxLength: 120 }, notes: { type: "string", maxLength: 5000 }, artifact_path: { type: "string", minLength: 1, maxLength: 240 } }, required: ["tag", "title", "artifact_path"], additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
+  },
+  {
     name: "regen_device_create_project_files",
     description: "Create 1-40 new UTF-8 project files in one reviewed batch. Supports Godot scenes, scripts, resources, and configuration files. Total limit 1 MiB; existing files are never overwritten; the local agent lists every path and hash and requires CREATE confirmation.",
     inputSchema: { type: "object", properties: { files: { type: "array", minItems: 1, maxItems: 40, items: { type: "object", properties: { path: { type: "string", minLength: 1, maxLength: 512 }, content: { type: "string", maxLength: 500000 } }, required: ["path", "content"], additionalProperties: false } } }, required: ["files"], additionalProperties: false },
@@ -305,6 +312,12 @@ async function handle(request, env) {
         if (!/^[a-f0-9]{24}$/i.test(args.pairing_code || "")) throw new Error("Pairing code must contain 24 hexadecimal characters.");
         const paired = await relayCall(env, "/pair", { pairingHash: await sha256Hex(args.pairing_code.toLowerCase()), sessionId });
         return rpc(id, textResult({ paired: true, device: paired.device, scope: "workspace files and allowlisted Godot and asset-import operations" }), origin);
+      }
+      if (params.name === "regen_device_publish_github_release") {
+        if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
+        const command = { type: "publish_release", tag: args.tag, title: args.title, notes: args.notes || "", artifact_path: args.artifact_path };
+        const queued = await relayCall(env, "/enqueue", { sessionId, command });
+        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "The device checks its local GitHub token and build artifact, then requires PUBLISH confirmation. The token is never sent to this MCP server.", next: "Call regen_device_job_status after the local agent finishes publishing." }), origin);
       }
       if (params.name === "regen_device_create_project_files") {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
