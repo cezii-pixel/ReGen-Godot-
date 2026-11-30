@@ -1,9 +1,9 @@
-short_name = "godot"
-name = "Godot Engine"
+short_name = "regen"
+name = "ReGen Engine"
 major = 4
 minor = 8
 patch = 0
-status = "rc"
+status = "dev"
 module_config = ""
-website = "https://godotengine.org"
+website = "https://github.com/cezii-pixel/ReGen-Godot-"
 docs = "latest"
