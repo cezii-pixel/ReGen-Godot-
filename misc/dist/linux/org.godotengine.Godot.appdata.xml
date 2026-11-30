@@ -17,7 +17,7 @@
       ReGen retains the upstream MIT license and applicable third-party
       notices. It is not an official Godot release.
     </p>
-  </description>n>
+  </description>
   <screenshots>
     <screenshot type="default" width="1279" height="758">
       <caption>Example of the Godot editor inherited as ReGen's upstream foundation</caption>
@@ -28,8 +28,6 @@
   <url type="bugtracker">https://github.com/cezii-pixel/ReGen-Godot-/issues</url>
   <url type="faq">https://docs.godotengine.org/en/latest/about/faq.html</url>
   <url type="help">https://docs.godotengine.org</url>
-  <url type="donation">https://fund.godotengine.org</url>
   <url type="translate">https://hosted.weblate.org/projects/godot-engine/godot</url>
   <developer_name>ReGen contributors</developer_name>
-  <update_contact>akien_at_godotengine_dot_org</update_contact>
 </component>
