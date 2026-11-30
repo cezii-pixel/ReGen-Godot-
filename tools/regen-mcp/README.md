@@ -1,6 +1,6 @@
 # ReGen MCP Bridge
 
-Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent. The relay exposes workspace-scoped text-file operations and a fixed, locally approved Godot CLI task set. It does not expose an arbitrary shell.
+Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent. The relay exposes workspace-scoped text-file operations and a fixed, locally approved Godot CLI and Blender task sets. It does not expose an arbitrary shell or user-supplied Python.
 
 ## ChatGPT MCP connection
 
