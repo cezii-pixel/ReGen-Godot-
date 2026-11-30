@@ -17,6 +17,9 @@ test("2D starter creates a runnable scene and bounded movement demo", () => {
   assert.match(script, /Input\.get_vector/);
   assert.match(script, /player_position\.clamp/);
   assert.match(script, /func _draw\(\)/);
+  assert.match(script, /OS\.has_feature\("android"\)/);
+  assert.match(script, /button\.button_down\.connect/);
+  assert.match(script, /Input\.action_press/);
 });
 
 test("3D starter creates a playable third-person controller and collision world", () => {
@@ -42,6 +45,10 @@ test("3D starter creates a playable third-person controller and collision world"
   assert.match(script, /player\.move_and_slide\(\)/);
   assert.doesNotMatch(script, /(?<!player\.)get_gravity\(\)/);
   assert.match(script, /Input\.MOUSE_MODE_CAPTURED/);
+  assert.match(script, /InputEventScreenDrag/);
+  assert.match(script, /OS\.has_feature\("ios"\)/);
+  assert.match(script, /ui_accept/);
+  assert.match(script, /Input\.action_release/);
 });
 
 test("starter metadata preserves printable titles and selected targets", () => {
