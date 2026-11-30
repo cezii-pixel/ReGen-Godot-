@@ -65,7 +65,7 @@ Set `REGEN_GITHUB_REPO` to `owner/repository` and set `REGEN_GITHUB_TOKEN` only 
 
 ## Starter game project
 
-`regen_device_create_game_project` creates a minimal Godot 4 starter in the paired workspace: `project.godot`, a 2D or 3D main scene, a GDScript demo, and a README. The 2D starter supports the built-in arrow-key UI actions and draws a movable player marker; the 3D starter creates a lit scene with a rotating material cube. Choose an empty workspace folder because the operation refuses to overwrite any existing file. After local confirmation, run `regen_device_engine_task` with `operation=validate` and `operation=smoke_test`.
+`regen_device_create_game_project` creates a minimal Godot 4 starter in the paired workspace: `project.godot`, a 2D or 3D main scene, a GDScript controller, and a README. The 2D starter draws a bounded player marker controlled by the built-in arrow-key actions. The 3D starter creates a collision-backed floor, a capsule player using `CharacterBody3D`, a follow camera with mouse orbit, basic lighting, WASD/arrow movement, and jump input. On desktop, right-click to capture the mouse for camera orbit and press Esc to release it. Choose an empty workspace folder because the operation refuses to overwrite any existing file. After local confirmation, run `regen_device_engine_task` with `operation=validate` and `operation=smoke_test`.
 
 ## Project scaffolding
 
