@@ -26,7 +26,7 @@ var pending_summary := ""
 var busy := false
 
 func _enter_tree() -> void:
-    local_runtime = ReGenLocalRuntime.new()
+    local_runtime = LocalRuntime.new()
     panel_root = _build_panel()
     add_control_to_bottom_panel(panel_root, "ReGen AI")
     http = HTTPRequest.new()
@@ -36,6 +36,8 @@ func _enter_tree() -> void:
     _load_config()
 
 func _exit_tree() -> void:
+    if local_runtime != null:
+        local_runtime.stop()
     if is_instance_valid(http):
         http.cancel_request()
     if is_instance_valid(panel_root):
