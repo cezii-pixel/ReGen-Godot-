@@ -2,6 +2,7 @@
 extends EditorPlugin
 
 const LocalRuntime = preload("res://addons/regen_ai/local_runtime.gd")
+const ModelManager = preload("res://addons/regen_ai/model_manager.gd")
 
 const CONFIG_PATH := "user://regen_ai.cfg"
 const MAX_CONTEXT_FILES := 18
@@ -11,6 +12,8 @@ const MAX_PATCH_BYTES := 900000
 const ALLOWED_EXTENSIONS := [".gd", ".tscn", ".tres", ".gdshader", ".gdshaderinc", ".cs", ".json", ".cfg", ".md", ".txt"]
 
 var local_runtime: LocalRuntime
+var model_manager: ModelManager
+var model_dialog: FileDialog
 var http: HTTPRequest
 var panel_root: Control
 var endpoint_edit: LineEdit
@@ -30,6 +33,7 @@ var local_ready := false
 
 func _enter_tree() -> void:
     local_runtime = LocalRuntime.new()
+    model_manager = ModelManager.new()
     panel_root = _build_panel()
     add_control_to_bottom_panel(panel_root, "ReGen AI")
     http = HTTPRequest.new()
@@ -49,6 +53,8 @@ func _enter_tree() -> void:
 func _exit_tree() -> void:
     if local_runtime != null:
         local_runtime.stop()
+    if is_instance_valid(model_dialog):
+        model_dialog.queue_free()
     if is_instance_valid(health_timer):
         health_timer.stop()
     if is_instance_valid(health_http):
@@ -89,11 +95,25 @@ func _build_panel() -> Control:
     credentials.add_child(model_edit)
     root.add_child(credentials)
 
-    var save_row := HBoxContainer.new()
+    var model_row := HBoxContainer.new()
+    var install_model_button := Button.new()
+    install_model_button.text = "Install GGUF model"
+    install_model_button.pressed.connect(_open_model_picker)
+    model_row.add_child(install_model_button)
     var save_button := Button.new()
     save_button.text = "Start local AI"
     save_button.pressed.connect(_start_local_ai)
-    save_row.add_child(save_button)
+    model_row.add_child(save_button)
+    root.add_child(model_row)
+
+    model_dialog = FileDialog.new()
+    model_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+    model_dialog.access = FileDialog.ACCESS_FILESYSTEM
+    model_dialog.add_filter("*.gguf", "GGUF model")
+    model_dialog.file_selected.connect(_on_model_selected)
+    root.add_child(model_dialog)
+
+    var save_row := HBoxContainer.new()
     status_label = Label.new()
     status_label.text = "Not connected"
     status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -147,6 +167,20 @@ func _build_panel() -> Control:
     note.add_theme_color_override("font_color", Color(0.68, 0.72, 0.78))
     root.add_child(note)
     return root
+
+func _open_model_picker() -> void:
+    if model_dialog != null:
+        model_dialog.popup_centered_ratio(0.82)
+
+
+func _on_model_selected(path: String) -> void:
+    _set_status("Installing local GGUF model...")
+    var result: Dictionary = model_manager.install_from_file(path)
+    if result.get("ok", false):
+        _set_status("Model installed and verified: " + str(result.get("sha256", "")).substr(0, 12))
+    else:
+        _set_status(str(result.get("error", "Model installation failed.")))
+
 
 func _load_config() -> void:
     var config := ConfigFile.new()
