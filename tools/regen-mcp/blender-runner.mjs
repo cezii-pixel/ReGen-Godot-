@@ -28,6 +28,11 @@ export function buildBlenderPlan({ operation, projectRoot, assetPath, outputPath
   py.push("asset = " + q(assetPath || ""));
   py.push("out = " + q(outputPath || ""));
   py.push("frames = " + String(frames));
+  py.push("scene_file = os.path.join(root, '.regen', 'blender_scene.blend')");
+  py.push("os.makedirs(os.path.dirname(scene_file), exist_ok=True)");
+  py.push("if op not in ('setup_scene', 'version'):");
+  py.push("    if not os.path.isfile(scene_file): raise RuntimeError('Run setup_scene before other Blender operations')");
+  py.push("    bpy.ops.wm.open_mainfile(filepath=scene_file)");
   py.push("def safe_path(rel):");
   py.push("    p = os.path.realpath(os.path.join(root, rel))");
   py.push("    if os.path.commonpath([root, p]) != root: raise RuntimeError('Path escaped project root')");
@@ -40,8 +45,9 @@ export function buildBlenderPlan({ operation, projectRoot, assetPath, outputPath
   py.push("    direction=Vector((0,0,1))-cam.location; cam.rotation_euler=direction.to_track_quat('-Z','Y').to_euler(); cam.data.lens=42; bpy.context.scene.camera=cam");
   py.push("    for name, loc, power, size in [('ReGen_Key',(4,-4,8),1800,6),('ReGen_Fill',(-5,-2,4),900,5),('ReGen_Rim',(0,5,6),1300,4)]:");
   py.push("        bpy.ops.object.light_add(type='AREA', location=loc); light=bpy.context.object; light.name=name; light.data.energy=power; light.data.shape='DISK'; light.data.size=size; light.rotation_euler=(Vector((0,0,1))-light.location).to_track_quat('-Z','Y').to_euler()");
-  py.push("    scene=bpy.context.scene; scene.render.engine='BLENDER_EEVEE_NEXT' if hasattr(bpy.types, 'BLENDER_EEVEE_NEXT') else 'BLENDER_EEVEE'; scene.render.resolution_x=1280; scene.render.resolution_y=720; scene.render.resolution_percentage=100");
+  py.push("    scene=bpy.context.scene; scene.render.engine='BLENDER_EEVEE_NEXT' if bpy.app.version >= (4,2,0) else 'BLENDER_EEVEE'; scene.render.resolution_x=1280; scene.render.resolution_y=720; scene.render.resolution_percentage=100");
   py.push("    world=bpy.data.worlds.new('ReGen_World') if not bpy.data.worlds else bpy.data.worlds[0]; scene.world=world; world.use_nodes=True; world.node_tree.nodes['Background'].inputs['Color'].default_value=(0.055,0.07,0.1,1); world.node_tree.nodes['Background'].inputs['Strength'].default_value=0.35");
+  py.push("    bpy.ops.wm.save_as_mainfile(filepath=scene_file)");
   py.push("elif op == 'import_asset':");
   py.push("    p=safe_path(asset); ext=os.path.splitext(p)[1].lower()");
   py.push("    if not os.path.isfile(p): raise RuntimeError('Model asset does not exist')");
@@ -50,9 +56,11 @@ export function buildBlenderPlan({ operation, projectRoot, assetPath, outputPath
   py.push("    elif ext == '.obj':");
   py.push("        if hasattr(bpy.ops.wm, 'obj_import'): bpy.ops.wm.obj_import(filepath=p)");
   py.push("        else: bpy.ops.import_scene.obj(filepath=p)");
+  py.push("    bpy.ops.wm.save_as_mainfile(filepath=scene_file)");
   py.push("elif op == 'animate_turntable':");
-  py.push("    obj=bpy.context.active_object");
-  py.push("    if obj is None: raise RuntimeError('Select an imported object before creating a turntable animation')");
+  py.push("    obj=bpy.context.view_layer.objects.active");
+  py.push("    if obj is None or obj.name.startswith('ReGen_'): obj=next((o for o in bpy.context.scene.objects if o.type == 'MESH' and o.name != 'ReGen_Ground'), None)");
+  py.push("    if obj is None: raise RuntimeError('Import a model before creating a turntable animation')");
   py.push("    scene=bpy.context.scene; scene.frame_start=1; scene.frame_end=frames");
   py.push("    obj.rotation_euler.z=0; obj.keyframe_insert(data_path='rotation_euler', index=2, frame=1)");
   py.push("    obj.rotation_euler.z=math.tau; obj.keyframe_insert(data_path='rotation_euler', index=2, frame=frames)");
@@ -60,6 +68,7 @@ export function buildBlenderPlan({ operation, projectRoot, assetPath, outputPath
   py.push("        for fc in obj.animation_data.action.fcurves:");
   py.push("            for key in fc.keyframe_points: key.interpolation='LINEAR'");
   py.push("            if fc.data_path == 'rotation_euler' and fc.array_index == 2: fc.modifiers.new('CYCLES')");
+  py.push("    bpy.ops.wm.save_as_mainfile(filepath=scene_file)");
   py.push("elif op == 'render_preview':");
   py.push("    p=safe_path(out); os.makedirs(os.path.dirname(p), exist_ok=True)");
   py.push("    if bpy.context.scene.camera is None: raise RuntimeError('Run setup_scene before rendering a preview')");
