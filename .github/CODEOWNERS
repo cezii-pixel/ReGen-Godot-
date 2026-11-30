@@ -528,3 +528,12 @@
 /tools/regen-local-bridge/ @cezii-pixel
 /tools/regen-mcp/ @godotengine/buildsystem @cezii-pixel
 /docs/REGEN_CONTRIBUTING.md @cezii-pixel
+
+# ReGen-owned integrations and service infrastructure.
+/modules/regen_core/                           @cezii-pixel
+/infra/workers/                                @cezii-pixel
+/tools/regen-store/                            @cezii-pixel
+/tools/regen-download-portal/                  @cezii-pixel
+/tools/regen-mcp/                              @cezii-pixel
+/docs/INFRASTRUCTURE.md                        @cezii-pixel
+/docs/REGEN_SERVICE_HOSTNAMES.md               @cezii-pixel
