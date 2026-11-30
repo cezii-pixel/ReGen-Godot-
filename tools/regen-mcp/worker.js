@@ -164,7 +164,6 @@ function capabilities() {
     not_yet_implemented: [
       "Godot Editor GUI automation and live scene manipulation",
       "Automated 3D asset generation inside the engine and Blender integration",
-      "Blender automation and rig/animation retargeting",
       "Interactive visual playtesting and screenshot capture",
       "Automated crash triage and source patch/retest loop",
       "Publishing integrations and release signing"
