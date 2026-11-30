@@ -21,9 +21,11 @@ This repository is a downstream fork of Godot Engine. Keep upstream copyright he
 - [ ] Complete Windows, macOS, and iOS application icon and packaging references.
 - [x] Set Android editor application ID to `com.regen.engine.editor` and display name to `ReGen Engine`.
 - [x] Add a ReGen Android editor launcher vector and wire it into the editor manifest.
-- [x] Add a GitHub Actions workflow to build and publish the Android editor APK as an artifact.
+- [x] Add a GitHub Actions workflow to build the Android editor APK and Android export templates as artifacts.
+- [x] Verify Android editor package ID, launcher vector reference, and ReGen app-label placeholder in CI before compilation.
 - [ ] Verify Android APK installation and launch on a physical device.
-- [ ] Build Android export templates with the ReGen native modules.
+- [x] Add CI build steps for Android debug/release export templates with the ReGen native modules.
+- [ ] Verify Android export-template builds complete successfully in CI and test an exported sample game.
 - [x] Replace the shared engine logo artwork with the supplied bird mark.
 - [ ] Verify startup splash and editor welcome screens in a built editor.
 - [x] Update Android editor launcher icon and app label.
@@ -31,4 +33,4 @@ This repository is a downstream fork of Godot Engine. Keep upstream copyright he
 - [ ] Build and visually verify editor on desktop and Android.
 
 ## Build verification
-No ReGen binary has yet been confirmed as successfully built or run. The Android editor APK workflow has been added, but its first completed run and device installation test are still pending. The supplied bird artwork is represented as SVG for the shared mark, editor icon, and Linux icon asset. Verify SVG import, SCons build output names, and platform packaging paths before distributing binaries. The Android editor workflow compiles the ARM64 native editor library with SCons and packages the APK through the repository's Gradle `generateGodotEditor` task. The Linux desktop entry references the `regen` icon name and the repository now contains the matching Freedesktop hicolor scalable-app asset. Installation by a package or desktop installer and visual verification on a real desktop environment remain pending.
+No ReGen binary has yet been confirmed as successfully built or run. The Android workflow now builds the ARM64 editor APK plus debug/release export templates, validates APK signatures and package identity, and uploads SHA-256 checksums. Its first completed run and physical-device installation test are still pending. The supplied bird artwork is represented as SVG for the shared mark, editor icon, and Linux icon asset. Verify SVG import, SCons build output names, and platform packaging paths before distributing binaries. The Android editor workflow compiles the ARM64 native editor library with SCons and packages the APK through the repository's Gradle `generateGodotEditor` task. The Linux desktop entry references the `regen` icon name and the repository now contains the matching Freedesktop hicolor scalable-app asset. Installation by a package or desktop installer and visual verification on a real desktop environment remain pending.
