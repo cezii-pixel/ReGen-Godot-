@@ -1654,12 +1654,22 @@ ProjectManager::ProjectManager() {
 		local_projects_vb->set_name("LocalProjectsTab");
 		_add_main_view(MAIN_VIEW_PROJECTS, TTRC("Projects"), Ref<Texture2D>(), local_projects_vb);
 
-		// ReGen welcome header.
+		// ReGen welcome card.
 		{
+			PanelContainer *welcome_card = memnew(PanelContainer);
+			welcome_card->set_name("ReGenWelcomeCard");
+			Ref<StyleBoxFlat> welcome_style;
+			welcome_style.instantiate();
+			welcome_style->set_bg_color(Color(0.055, 0.067, 0.086));
+			welcome_style->set_corner_radius_all(12 * EDSCALE);
+			welcome_style->set_content_margin_all(18 * EDSCALE);
+			welcome_card->add_theme_style_override("panel", welcome_style);
+			local_projects_vb->add_child(welcome_card);
+
 			VBoxContainer *welcome_header = memnew(VBoxContainer);
 			welcome_header->set_name("ReGenWelcomeHeader");
-			welcome_header->add_theme_constant_override("separation", 3 * EDSCALE);
-			local_projects_vb->add_child(welcome_header);
+			welcome_header->add_theme_constant_override("separation", 5 * EDSCALE);
+			welcome_card->add_child(welcome_header);
 
 			TextureRect *welcome_logo = memnew(TextureRect);
 			welcome_logo->set_texture(get_editor_theme_icon(SNAME("Logo")));
