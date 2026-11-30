@@ -173,14 +173,14 @@ function capabilities() {
       "Allowlisted HTTPS 3D model, animation, texture, and audio asset imports with local approval",
       "Allowlisted Godot CLI version, import, editor validation, headless smoke test, and debug/release export tasks",
       "Local terminal confirmation for every engine task",
-      "No arbitrary shell command interface"
+      "Locally approved GitHub Release publishing with device-only credentials",\n      "No arbitrary shell command interface"
     ],
     not_yet_implemented: [
       "Godot Editor GUI automation and live scene manipulation",
       "Automated 3D asset generation inside the engine and Blender integration",
       "Interactive visual playtesting and screenshot capture",
       "Automated crash triage and source patch/retest loop",
-      "Publishing integrations and release signing"
+      "App-store and Steam distribution, package signing, and store metadata"
     ],
     requirements: ["A paired device with Node.js 20+", "Godot editor executable available as godot or REGEN_GODOT_BIN", "Installed export templates and configured export_presets.cfg for builds"],
     security_model: "Session-bound paired device; workspace-scoped operations; fixed argument allowlist; no shell; explicit local terminal confirmation."
