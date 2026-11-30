@@ -96,6 +96,7 @@ jobs:
           files = [
               Path("platform/android/java/editor/src/main/AndroidManifest.xml"),
               Path("platform/android/java/editor/src/main/res/drawable/regen_icon.xml"),
+              Path("platform/android/java/editor/src/main/res/values/themes.xml"),
           ]
           for path in files:
               ET.parse(path)
@@ -108,7 +109,12 @@ jobs:
           assert app.get(android + "label") == "${editorAppName}${editorBuildSuffix}"
           assert app.get(android + "icon") == "@drawable/regen_icon"
           assert "ReGen Engine" in Path("platform/android/java/editor/build.gradle").read_text()
-          print("ReGen Android label and icon references validated.")
+          themes = ET.parse(files[2]).getroot()
+          splash = next(style for style in themes.findall("style") if style.get("name") == "GodotEditorSplashScreenTheme")
+          items = {item.get("name"): (item.text or "").strip() for item in splash.findall("item")}
+          assert items.get("windowSplashScreenAnimatedIcon") == "@drawable/regen_icon"
+          assert items.get("windowSplashScreenBackground") == "#080A0D"
+          print("ReGen Android label, launcher icon, and native splash references validated.")
           PY
 
       - name: Build ReGen Android editor native libraries
