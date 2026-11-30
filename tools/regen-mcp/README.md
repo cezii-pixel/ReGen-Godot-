@@ -1,32 +1,38 @@
-# ReGen MCP Bridge (Cloudflare Worker)
+# ReGen MCP Bridge
 
-Initial remote MCP endpoint for ReGen Engine.
+Cloudflare Worker endpoint for ReGen Engine. The remote service is currently a public, read-only planning bridge.
 
-## Deployed endpoint
+## Endpoint
 
-- MCP URL: `https://regen-engine-mcp.regen-engine.workers.dev/mcp`
-- Health URL: `https://regen-engine-mcp.regen-engine.workers.dev/health`
-- Cloudflare Worker: `regen-engine-mcp`
-- Transport: stateless JSON-RPC over HTTP POST
-- Current mode: read-only metadata and project planning
+- MCP URL: https://regen-engine-mcp.regen-engine.workers.dev/mcp
+- Health URL: https://regen-engine-mcp.regen-engine.workers.dev/health
+- Worker: `regen-engine-mcp`
+- Transport: stateless MCP Streamable HTTP over JSON-RPC POST
+- Protocol versions: `2025-11-25`, `2025-06-18`, and `2025-03-26`
+- Current bridge version: `0.2.0`
 
 ## Tools
 
-- `regen_engine_info`
-- `regen_capabilities`
-- `regen_project_blueprint`
+- `regen_engine_info`: repository and engine identity
+- `regen_capabilities`: implemented and unavailable bridge capabilities
+- `regen_project_blueprint`: text-only project plan
 
-## Safety and current limitations
+## Security and scope
 
-This first deployment does not have access to a user's filesystem, does not execute shell commands, and does not create or modify game files. Actual local editor control requires a separate authenticated ReGen Local Bridge, workspace-scoped permissions, and approval gates before file writes/builds.
+The Worker has no filesystem, shell, local editor, asset storage, or APK build access. It does not create or modify project files. It validates browser Origin headers, requires the Streamable HTTP Accept headers, negotiates supported protocol versions, and returns JSON-RPC errors for invalid requests.
 
-Do not advertise local project creation, game execution, debugging, asset import, or APK building as available until that bridge is implemented and tested.
+The endpoint is public and intentionally limited to non-destructive metadata and planning. Before adding project writes, editor control, imports, or builds, implement a separate authenticated ReGen Local Bridge with:
+- explicit device pairing and revocable credentials;
+- workspace allowlists and path traversal protection;
+- explicit approval before every file write or build;
+- audit logs and bounded command capabilities.
 
-## Protocol
+Do not describe local file creation, editor control, debugging, asset import, or APK builds as available until that component is implemented and independently tested.
 
-Implements stateless MCP JSON-RPC methods for initialization, tool discovery, and tool calls over HTTP POST. A GitHub Actions smoke test checks health, initialization, tool discovery, and blueprint generation on every relevant push.
+## Deployment and validation
 
-## Deployment
-
-Worker script name: `regen-engine-mcp`
 Source: `worker.js`
+Cloudflare account subdomain: `regen-engine`
+GitHub Actions workflow: `.github/workflows/regen-mcp-smoke.yml`
+
+The workflow validates public endpoint health, MCP initialization, tool discovery, blueprint execution, HTTP method handling, and Origin rejection. A successful Cloudflare API upload alone does not prove that the public hostname is reachable; the smoke test must pass before the endpoint is considered ready for client installation.
