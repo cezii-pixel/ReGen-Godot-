@@ -1334,7 +1334,7 @@ void EditorAssetLibrary::_image_update(void *p_image_queue) {
 
 		if (parsed_image.is_null()) {
 			if (is_print_verbose_enabled()) {
-				ERR_PRINT(vformat("Asset Store: Invalid image downloaded from '%s' for asset # %d", iq->image_url, iq->asset_id));
+				ERR_PRINT(vformat("ReGen Store: Invalid image downloaded from '%s' for asset # %d", iq->image_url, iq->asset_id));
 			}
 		} else {
 			image->copy_internals_from(parsed_image);
@@ -1401,7 +1401,7 @@ void EditorAssetLibrary::_image_request_completed(int p_status, int p_code, cons
 		image_queue[p_queue_id].thread->start(_image_update, &image_queue[p_queue_id]);
 	} else {
 		if (is_print_verbose_enabled()) {
-			WARN_PRINT(vformat("Asset Store: Error getting image from '%s' for asset # %d.", image_queue[p_queue_id].image_url, image_queue[p_queue_id].asset_id));
+			WARN_PRINT(vformat("ReGen Store: Error getting image from '%s' for asset # %d.", image_queue[p_queue_id].image_url, image_queue[p_queue_id].asset_id));
 		}
 
 		Object *obj = ObjectDB::get_instance(image_queue[p_queue_id].target);
@@ -1454,7 +1454,7 @@ void EditorAssetLibrary::_request_image(ObjectID p_for, int p_asset_id, const St
 	// Remove extra spaces around the URL. This isn't strictly valid, but recoverable.
 	String trimmed_url = p_image_url.strip_edges();
 	if (trimmed_url != p_image_url && is_print_verbose_enabled()) {
-		WARN_PRINT(vformat("Asset Store: Badly formatted image URL '%s' for asset # %d.", p_image_url, p_asset_id));
+		WARN_PRINT(vformat("ReGen Store: Badly formatted image URL '%s' for asset # %d.", p_image_url, p_asset_id));
 	}
 
 	// Validate the image URL first.
@@ -1467,7 +1467,7 @@ void EditorAssetLibrary::_request_image(ObjectID p_for, int p_asset_id, const St
 		Error err = trimmed_url.parse_url(url_scheme, url_host, url_port, url_path, url_fragment);
 		if (err != OK) {
 			if (is_print_verbose_enabled()) {
-				ERR_PRINT(vformat("Asset Store: Invalid image URL '%s' for asset # %d.", trimmed_url, p_asset_id));
+				ERR_PRINT(vformat("ReGen Store: Invalid image URL '%s' for asset # %d.", trimmed_url, p_asset_id));
 			}
 
 			Object *obj = ObjectDB::get_instance(p_for);
@@ -1704,7 +1704,7 @@ void EditorAssetLibrary::_api_request(const String &p_request, RequestType p_req
 	}
 
 	if (loading_blocked) {
-		_set_library_message_with_action(TTRC("The Asset Store requires an online connection and involves sending data over the internet."), TTRC("Go Online"), callable_mp(this, &EditorAssetLibrary::_force_online_mode));
+		_set_library_message_with_action(TTRC("ReGen Store community catalogs require an online connection and send search requests over the internet."), TTRC("Go Online"), callable_mp(this, &EditorAssetLibrary::_force_online_mode));
 		return;
 	}
 
