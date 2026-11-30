@@ -20,6 +20,7 @@ Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent.
 - `regen_device_read`: read UTF-8 text files up to 1 MiB.
 - `regen_device_write`: queue a text-file write up to 512 KiB.
 - `regen_device_engine_task`: run a fixed Godot operation (`version`, `import`, `validate`, `smoke_test`, `export_debug`, `export_release`) after local terminal confirmation.
+- `regen_device_asset_import`: download GLB/GLTF/FBX/OBJ models, animated GLB/GLTF/FBX files, textures, or audio into a project asset folder after host allowlisting and local confirmation.
 - `regen_device_job_status`: retrieve the result of an operation.
 - `regen_unpair_device`: revoke the device pairing for the current MCP session.
 
@@ -32,14 +33,14 @@ In Termux, check `node -v` first. Then run:
 ```sh
 mkdir -p "$HOME/ReGenProjects/MyGame"
 curl -fL "https://raw.githubusercontent.com/cezii-pixel/ReGen-Godot-/feature/game-pipeline-v1/tools/regen-mcp/agent.mjs" -o "$HOME/regen-agent.mjs"
-REGEN_WORKSPACE_ROOT="$HOME/ReGenProjects/MyGame" REGEN_DEVICE_LABEL="Android Termux" node "$HOME/regen-agent.mjs"
+REGEN_WORKSPACE_ROOT="$HOME/ReGenProjects/MyGame" REGEN_DEVICE_LABEL="Android Termux" REGEN_ASSET_HOSTS="your-asset-cdn.example" node "$HOME/regen-agent.mjs"
 ```
 
 Replace the example project folder with the actual folder you want ReGen MCP to access. If `curl` is not installed, install it with `pkg install curl`. The agent prints a one-time 24-character pairing code. Keep Termux running and enter that code with the `regen_pair_device` MCP tool in the same ChatGPT MCP session. After pairing, use workspace/list/read/write tools and `regen_device_engine_task`.
 
 The agent polls the relay over outbound HTTPS, so the device does not need a public IP address, inbound port forwarding, or a domain of its own. It stores its local device credential in `~/.regen-agent/device.json` with restrictive file permissions. Keep that file private. If pairing has been revoked, remove that file and restart the agent to create a new pairing.
 
-## Godot tasks
+## Asset import\n\nSet `REGEN_ASSET_HOSTS` to a comma-separated list of trusted asset download hostnames. The agent accepts HTTPS only, checks every redirect against the same host allowlist, rejects embedded URL credentials, and limits downloads to 50 MiB. Supported destinations are `assets/models/`, `assets/animations/`, `assets/textures/`, and `assets/audio/`. Supported model/animation formats include GLB, GLTF, and FBX; OBJ is supported for static geometry. The agent displays the source hostname, destination, byte count, and SHA-256 digest, then writes only after the operator types `IMPORT`.\n\nAfter an asset import completes, call `regen_device_engine_task` with `operation=import` so Godot imports the new resource. Asset generation itself is performed by a connected 3D creation service or an external artist tool; this MCP tool securely transfers the resulting file into the project.\n\n## Godot tasks
 
 Set `REGEN_GODOT_BIN` if the Godot editor executable is not available as `godot` in `PATH`. The project root must contain `project.godot`. Each task displays its operation and export details in the local terminal and runs only after the operator types `RUN`. The runner uses `spawn()` with `shell: false` and a fixed operation-to-argument map.
 
@@ -66,7 +67,7 @@ A call to `regen_device_write` only queues a request. The local agent prints the
 - Reads are limited to UTF-8 text files up to 1 MiB.
 - Writes are limited to UTF-8 text up to 512 KiB and require local terminal confirmation.
 - No arbitrary shell commands are exposed. Fixed Godot CLI tasks are separately allowlisted and require local terminal confirmation.
-- GUI editor automation, binary asset transfer, Blender integration, interactive visual playtesting, automated repair loops, and publishing/signing integrations are not yet implemented.
+- Automated asset generation inside the engine, Blender integration, live GUI scene manipulation, interactive visual playtesting, automated repair loops, and publishing/signing integrations are not yet implemented.
 - Unpairing revokes the device credential server-side.
 
 Do not expose a local bridge port to the public internet. Do not run the agent with elevated privileges.
