@@ -20,7 +20,7 @@ pluginManagement {
     }
 }
 
-rootProject.name = "Godot"
+rootProject.name = "ReGen"
 
 // App modules
 include ':app'
