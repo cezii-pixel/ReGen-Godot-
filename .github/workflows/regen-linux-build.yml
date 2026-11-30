@@ -58,13 +58,16 @@ jobs:
             libasound2-dev libpulse-dev libudev-dev \
             libvulkan-dev libspeechd-dev libdbus-1-dev
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Install SCons
-        run: python3 -m pip install --user --break-system-packages scons
+        run: python -m pip install scons
 
       - name: Build ReGen editor
-        run: |
-          export PATH="$HOME/.local/bin:$PATH"
-          scons platform=linuxbsd target=editor -j2
+        run: scons platform=linuxbsd target=editor -j2
 
       - name: Locate built editor
         shell: bash
