@@ -2,6 +2,9 @@ extends RefCounted
 class_name ReGenModelManager
 
 signal install_progress(bytes_copied: int, total_bytes: int)
+signal install_completed(result: Dictionary)
+
+var _install_thread: Thread
 
 const MODEL_DIR := "user://regen_ai/models"
 const MODEL_PATH := "user://regen_ai/models/regen-default.gguf"
@@ -19,7 +22,25 @@ static func has_model() -> bool:
 	file.close()
 	return valid
 
-func install_from_file(source_path: String, expected_sha256: String = "") -> Dictionary:
+func install_from_file(source_path: String, expected_sha256: String = "") -> bool:
+	if _install_thread != null and _install_thread.is_started():
+		return false
+	_install_thread = Thread.new()
+	return _install_thread.start(Callable(self, "_install_worker").bind(source_path, expected_sha256)) == OK
+
+func _install_worker(source_path: String, expected_sha256: String) -> void:
+	var result := _install_file(source_path, expected_sha256)
+	call_deferred("_complete_install", result)
+
+func _complete_install(result: Dictionary) -> void:
+	if _install_thread != null and _install_thread.is_started():
+		_install_thread.wait_to_finish()
+	install_completed.emit(result)
+
+func _report_progress(copied: int, total: int) -> void:
+	install_progress.emit(copied, total)
+
+func _install_file(source_path: String, expected_sha256: String = "") -> Dictionary:
 	if not source_path.to_lower().ends_with(".gguf"):
 		return {"ok": false, "error": "Choose a GGUF model file."}
 	var source := FileAccess.open(source_path, FileAccess.READ)
@@ -56,7 +77,7 @@ func install_from_file(source_path: String, expected_sha256: String = "") -> Dic
 		destination.store_buffer(chunk)
 		hasher.update(chunk)
 		copied += chunk.size()
-		install_progress.emit(copied, total)
+		call_deferred("_report_progress", copied, total)
 	source.close()
 	destination.close()
 	var digest := hasher.finish().hex_encode().to_lower()
@@ -65,10 +86,21 @@ func install_from_file(source_path: String, expected_sha256: String = "") -> Dic
 		return {"ok": false, "error": "Model checksum mismatch. The incomplete model was discarded."}
 	var final_absolute := ProjectSettings.globalize_path(MODEL_PATH)
 	var temporary_absolute := ProjectSettings.globalize_path(temporary_path)
-	if FileAccess.file_exists(MODEL_PATH):
-		DirAccess.remove_absolute(final_absolute)
+	var previous_absolute := final_absolute + ".previous"
+	var had_previous := FileAccess.file_exists(MODEL_PATH)
+	if FileAccess.file_exists(previous_absolute):
+		DirAccess.remove_absolute(previous_absolute)
+	if had_previous:
+		var backup_error := DirAccess.rename_absolute(final_absolute, previous_absolute)
+		if backup_error != OK:
+			DirAccess.remove_absolute(temporary_absolute)
+			return {"ok": false, "error": "Could not preserve the previous model before replacement."}
 	var rename_error := DirAccess.rename_absolute(temporary_absolute, final_absolute)
 	if rename_error != OK:
+		if had_previous:
+			DirAccess.rename_absolute(previous_absolute, final_absolute)
 		DirAccess.remove_absolute(temporary_absolute)
-		return {"ok": false, "error": "Could not finalize the installed model."}
+		return {"ok": false, "error": "Could not finalize the installed model. Previous model was restored."}
+	if had_previous:
+		DirAccess.remove_absolute(previous_absolute)
 	return {"ok": true, "path": final_absolute, "sha256": digest, "bytes": total}
