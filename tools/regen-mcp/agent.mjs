@@ -97,9 +97,27 @@ async function confirmWrite(job) {
   } finally { rl.close(); }
 }
 
-async function confirmEngineTask(command) {\n  if (!stdin.isTTY) return false;\n  const rl = createInterface({ input: stdin, output: stdout });\n  try {\n    console.log("\\nGODOT ENGINE TASK REQUEST");\n    console.log("Project: " + path.basename(root));\n    console.log("Operation: " + command.operation);\n    if (command.preset) console.log("Export preset: " + command.preset);\n    if (command.output) console.log("Output: " + command.output);\n    const answer = await rl.question("Type RUN to execute this fixed Godot operation: ");\n    return answer.trim() === "RUN";\n  } finally { rl.close(); }\n}\n\nasync function execute(command) {
+async function confirmEngineTask(command) {
+  if (!stdin.isTTY) return false;
+  const rl = createInterface({ input: stdin, output: stdout });
+  try {
+    console.log("\nGODOT ENGINE TASK REQUEST");
+    console.log("Project: " + path.basename(root));
+    console.log("Operation: " + command.operation);
+    if (command.preset) console.log("Export preset: " + command.preset);
+    if (command.output) console.log("Output: " + command.output);
+    const answer = await rl.question("Type RUN to execute this fixed Godot operation: ");
+    return answer.trim() === "RUN";
+  } finally { rl.close(); }
+}
+
+async function execute(command) {
   if (command.type === "workspace") {
-    return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation"], restrictions: ["workspace-scoped", "no-shell", "no-editor-control", "no-build"] };
+    return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation", "godot-import", "godot-validate", "godot-smoke-test", "godot-export"], restrictions: ["workspace-scoped", "no-arbitrary-shell", "fixed-godot-operations-only", "local-confirmation-required"] };
+  }
+  if (command.type === "engine_task") {
+    if (!await confirmEngineTask(command)) return { approved: false, message: "Engine task rejected locally." };
+    return await runGodotTask({ projectRoot: root, operation: command.operation, preset: command.preset, output: command.output });
   }
   const absolutePath = command.type === "list" && !command.path ? root : (await resolveWorkspacePath(root, command.path, { allowMissingLeaf: command.type === "write" })).absolutePath;
   if (command.type === "list") {
