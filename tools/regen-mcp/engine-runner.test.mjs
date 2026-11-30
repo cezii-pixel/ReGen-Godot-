@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildGodotArgs } from "./engine-runner.mjs";
+import { buildGodotArgs, parseGodotDiagnostics } from "./engine-runner.mjs";
 
 const root = "/workspace/game";
 
@@ -22,4 +22,16 @@ test("restricts exports to builds and uses an explicit preset", () => {
 test("rejects arbitrary operations and malformed paths", () => {
   assert.throws(() => buildGodotArgs({ operation: "shell", projectRoot: root }), /Unsupported/);
   assert.throws(() => buildGodotArgs({ operation: "export_debug", projectRoot: root, preset: "Android", output: "builds/../escape.apk" }), /safe relative path/);
+});
+
+test("parses Godot errors and warnings into bounded structured diagnostics", () => {
+  const diagnostics = parseGodotDiagnostics(
+    "ERROR: Parse Error: Unexpected token.\n   at: GDScript::reload (res://scripts/player.gd:17)\nWARNING: Unused variable.",
+    ""
+  );
+  assert.equal(diagnostics.length, 2);
+  assert.equal(diagnostics[0].severity, "error");
+  assert.equal(diagnostics[0].path, "res://scripts/player.gd");
+  assert.equal(diagnostics[0].line, 17);
+  assert.equal(diagnostics[1].severity, "warning");
 });
