@@ -42,7 +42,7 @@ The agent polls the relay over outbound HTTPS, so the device does not need a pub
 
 ## Asset import
 
-Set `REGEN_ASSET_HOSTS` to a comma-separated list of trusted asset download hostnames. The agent accepts HTTPS only, checks every redirect against the same host allowlist, rejects embedded URL credentials, and limits downloads to 50 MiB. Supported destinations are `assets/models/`, `assets/animations/`, `assets/textures/`, and `assets/audio/`. Supported model/animation formats include GLB, GLTF, and FBX; OBJ is supported for static geometry. The agent displays the source hostname, destination, byte count, and SHA-256 digest, then writes only after the operator types `IMPORT`.
+Set `REGEN_ASSET_HOSTS` to a comma-separated list of trusted asset download hostnames (hostnames only, without scheme or path). The agent accepts public HTTPS hosts only, checks every redirect against the same host allowlist, rejects embedded URL credentials and IP-literal/local hosts, and limits downloads to 50 MiB. Supported destinations are `assets/models/`, `assets/animations/`, `assets/textures/`, and `assets/audio/`. Supported model/animation formats include GLB, GLTF, and FBX; OBJ is supported for static geometry. The agent displays the source hostname, destination, byte count, and SHA-256 digest, then writes only after the operator types `IMPORT`.
 
 After an asset import completes, call `regen_device_engine_task` with `operation=import` so Godot imports the new resource. Asset generation itself is performed by a connected 3D creation service or an external artist tool; this MCP tool securely transfers the resulting file into the project.
 
