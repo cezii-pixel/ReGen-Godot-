@@ -35,7 +35,9 @@
 - [x] Replace repository overview and disclose the Godot upstream relationship.
 - [x] Add initial ReGen logo artwork and update shared logo assets.
 - [x] Update Linux desktop entry display name and launcher metadata.
+- [x] Replace the primary editor icon asset with the user-supplied ReGen bird mark.
 - [ ] Audit and replace remaining editor icon variants, splash artwork, welcome screen, and project manager identity.
+- [ ] Verify Linux icon packaging and desktop installation.
 - [ ] Update Windows application metadata, icon, executable naming, and installer references.
 - [ ] Update macOS bundle identity, icon, and signing/build metadata.
 - [ ] Update Android app label, launcher/adaptive icons, splash screen, package metadata, and export-template branding.
