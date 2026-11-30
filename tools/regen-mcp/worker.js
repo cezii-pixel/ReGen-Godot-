@@ -156,13 +156,13 @@ function capabilities() {
       "MCP Streamable HTTP endpoint and one-time paired-device relay",
       "Workspace-scoped file list and UTF-8 reads",
       "Locally confirmed text writes",
-      "Allowlisted Godot CLI version, import, editor validation, headless smoke test, and debug/release export tasks",
+      "Allowlisted HTTPS 3D model, animation, texture, and audio asset imports with local approval",\n      "Allowlisted Godot CLI version, import, editor validation, headless smoke test, and debug/release export tasks",
       "Local terminal confirmation for every engine task",
       "No arbitrary shell command interface"
     ],
     not_yet_implemented: [
       "Godot Editor GUI automation and live scene manipulation",
-      "Binary asset transfer and automated 3D model/animation import",
+      "Automated 3D asset generation inside the engine and Blender integration",
       "Blender automation and rig/animation retargeting",
       "Interactive visual playtesting and screenshot capture",
       "Automated crash triage and source patch/retest loop",
