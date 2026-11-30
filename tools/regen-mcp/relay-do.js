@@ -59,8 +59,15 @@ export class ReGenRelay {
       const { sessionId, command } = body;
       const session = await this.storage.get("session:" + sessionId);
       if (!session) return json({ error: "No paired device in this MCP session. Pair first." }, 401);
-      if (!command || !["workspace", "list", "read", "write", "engine_task", "asset_import", "project_files", "publish_release"].includes(command.type)) return json({ error: "Unsupported operation." }, 400);
+      if (!command || !["workspace", "list", "read", "write", "engine_task", "asset_import", "project_files", "publish_release", "blender_task"].includes(command.type)) return json({ error: "Unsupported operation." }, 400);
       if (["list", "read", "write"].includes(command.type) && !validPath(command.path)) return json({ error: "Invalid workspace-relative path." }, 400);
+      if (command.type === "blender_task") {
+        const allowed = ["version", "setup_scene", "import_asset", "animate_turntable", "render_preview", "export_glb"];
+        if (!allowed.includes(command.operation)) return json({ error: "Unsupported Blender operation." }, 400);
+        if (command.operation === "import_asset" && (typeof command.asset_path !== "string" || !validPath(command.asset_path) || !command.asset_path.startsWith("assets/models/") || !/\\.(glb|gltf|fbx|obj)$/i.test(command.asset_path))) return json({ error: "Model imports must be supported files under assets/models/." }, 400);
+        if (["render_preview", "export_glb"].includes(command.operation) && (typeof command.output_path !== "string" || !validPath(command.output_path) || !command.output_path.startsWith("builds/") || (command.operation === "render_preview" ? !/\\.png$/i.test(command.output_path) : !/\\.glb$/i.test(command.output_path)))) return json({ error: "Blender output must be a PNG preview or GLB under builds/." }, 400);
+        if (command.operation === "animate_turntable" && (!Number.isInteger(command.frames) || command.frames < 24 || command.frames > 600)) return json({ error: "Animation length must be 24 to 600 frames." }, 400);
+      }
       if (command.type === "publish_release") {
         if (typeof command.tag !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(command.tag)) return json({ error: "Invalid release tag." }, 400);
         if (typeof command.title !== "string" || !command.title.trim() || command.title.length > 120) return json({ error: "Invalid release title." }, 400);
