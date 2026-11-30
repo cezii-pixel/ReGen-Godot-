@@ -18,7 +18,8 @@ Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent.
 - `regen_device_workspace`: inspect the paired project root.
 - `regen_device_list`: list a directory in the project.
 - `regen_device_read`: read UTF-8 text files up to 1 MiB.
-- `regen_device_write`: queue a text-file write up to 512 KiB.\n- `regen_device_create_project_files`: create a reviewed batch of up to 40 new Godot project files (scenes, scripts, resources, and config), without overwriting existing files.
+- `regen_device_write`: queue a text-file write up to 512 KiB.
+- `regen_device_create_project_files`: create a reviewed batch of up to 40 new Godot project files (scenes, scripts, resources, and config), without overwriting existing files.
 - `regen_device_engine_task`: run a fixed Godot operation (`version`, `import`, `validate`, `smoke_test`, `export_debug`, `export_release`) after local terminal confirmation.
 - `regen_device_asset_import`: download GLB/GLTF/FBX/OBJ models, animated GLB/GLTF/FBX files, textures, or audio into a project asset folder after host allowlisting and local confirmation.
 - `regen_device_job_status`: retrieve the result of an operation.
@@ -40,7 +41,11 @@ Replace the example project folder with the actual folder you want ReGen MCP to 
 
 The agent polls the relay over outbound HTTPS, so the device does not need a public IP address, inbound port forwarding, or a domain of its own. It stores its local device credential in `~/.regen-agent/device.json` with restrictive file permissions. Keep that file private. If pairing has been revoked, remove that file and restart the agent to create a new pairing.
 
-## Project scaffolding\n\n`regen_device_create_project_files` creates 1 to 40 new UTF-8 text files in one reviewed batch, with a 1 MiB total limit. It creates parent directories safely, refuses duplicate paths and existing files, and rolls back files created by a failed batch. Use it for `project.godot`, `.tscn` scenes, `.gd` scripts, `.tres` resources, and other text-based Godot project files. Existing files are not overwritten; use `regen_device_write` for a single-file edit.\n\n## Asset import
+## Project scaffolding
+
+`regen_device_create_project_files` creates 1 to 40 new UTF-8 text files in one reviewed batch, with a 1 MiB total limit. It creates parent directories safely, refuses duplicate paths and existing files, and rolls back files created by a failed batch. Use it for `project.godot`, `.tscn` scenes, `.gd` scripts, `.tres` resources, and other text-based Godot project files. Existing files are not overwritten; use `regen_device_write` for a single-file edit.
+
+## Asset import
 
 Set `REGEN_ASSET_HOSTS` to a comma-separated list of trusted asset download hostnames (hostnames only, without scheme or path). The agent accepts public HTTPS hosts only, checks every redirect against the same host allowlist, rejects embedded URL credentials and IP-literal/local hosts, and limits downloads to 50 MiB. Supported destinations are `assets/models/`, `assets/animations/`, `assets/textures/`, and `assets/audio/`. Supported model/animation formats include GLB, GLTF, and FBX; OBJ is supported for static geometry. The agent displays the source hostname, destination, byte count, and SHA-256 digest, then writes only after the operator types `IMPORT`.
 
@@ -83,7 +88,9 @@ Do not expose a local bridge port to the public internet. Do not run the agent w
 - Worker: `worker.js`
 - Durable Object relay: `relay-do.js`
 - Device agent: `agent.mjs`
-- Reviewed project file writer: `project-writer.mjs`\n- Project writer tests: `project-writer.test.mjs`\n- Fixed Godot CLI runner: `engine-runner.mjs`
+- Reviewed project file writer: `project-writer.mjs`
+- Project writer tests: `project-writer.test.mjs`
+- Fixed Godot CLI runner: `engine-runner.mjs`
 - Godot CLI runner tests: `engine-runner.test.mjs`
 - Worker configuration: `wrangler.toml`
 - Local relay tests: `test/relay-do.test.mjs`
