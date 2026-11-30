@@ -87,6 +87,9 @@ jobs:
       - name: Install SCons and Zstandard
         run: python -m pip install --upgrade scons zstandard
 
+      - name: Install Android Swappy frame pacing library
+        run: python misc/scripts/install_swappy_android.py
+
       - name: Validate Android ReGen identity resources
         run: |
           python3 - <<'PY'
