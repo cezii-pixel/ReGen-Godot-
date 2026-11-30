@@ -71,6 +71,13 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
   },
   {
+    name: "regen_device_create_project_files",
+    description: "Create 1-40 new UTF-8 project files in one reviewed batch. Supports Godot scenes, scripts, resources, and configuration files. Total limit 1 MiB; existing files are never overwritten; the local agent lists every path and hash and requires CREATE confirmation.",
+    inputSchema: { type: "object", properties: { files: { type: "array", minItems: 1, maxItems: 40, items: { type: "object", properties: { path: { type: "string", minLength: 1, maxLength: 512 }, content: { type: "string", maxLength: 500000 } }, required: ["path", "content"], additionalProperties: false } } }, required: ["files"], additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
+  },
+  {
     name: "regen_device_asset_import",
     description: "Download a generated or supplied 3D model, animation, texture, or audio asset into the paired project. HTTPS host must be allowlisted in REGEN_ASSET_HOSTS; destination is restricted to assets/ subfolders; maximum 50 MiB; the local terminal must confirm the exact file before it is written.",
     inputSchema: { type: "object", properties: { url: { type: "string", format: "uri", maxLength: 8192 }, path: { type: "string", minLength: 1, maxLength: 512 } }, required: ["url", "path"], additionalProperties: false },
@@ -298,6 +305,11 @@ async function handle(request, env) {
         if (!/^[a-f0-9]{24}$/i.test(args.pairing_code || "")) throw new Error("Pairing code must contain 24 hexadecimal characters.");
         const paired = await relayCall(env, "/pair", { pairingHash: await sha256Hex(args.pairing_code.toLowerCase()), sessionId });
         return rpc(id, textResult({ paired: true, device: paired.device, scope: "workspace files and allowlisted Godot and asset-import operations" }), origin);
+      }
+      if (params.name === "regen_device_create_project_files") {
+        if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
+        const queued = await relayCall(env, "/enqueue", { sessionId, command: { type: "project_files", files: args.files } });
+        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "The paired device lists all new file paths and hashes and requires CREATE confirmation.", next: "After file creation, run regen_device_engine_task with operation=validate or import." }), origin);
       }
       if (params.name === "regen_device_asset_import") {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
