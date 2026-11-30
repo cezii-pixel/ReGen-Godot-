@@ -469,6 +469,7 @@ void EditorSettings::_load_defaults(Ref<ConfigFile> p_extra_config) {
 	_initial_set("asset_store/show_incompatible_assets", false);
 
 	Dictionary default_urls;
+	default_urls["ReGen Store (Official)"] = "https://regen-store-api.regen-engine.workers.dev/api/v1";
 	default_urls["Godot Community Store (Official)"] = "https://store.godotengine.org/api/v1";
 	_initial_set("asset_store/available_urls", default_urls, true);
 
