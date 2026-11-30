@@ -1,6 +1,6 @@
 # ReGen MCP Bridge
 
-Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent. The remote relay exposes only workspace-scoped text-file operations. It does not expose a shell.
+Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent. The relay exposes workspace-scoped text-file operations and a fixed, locally approved Godot CLI task set. It does not expose an arbitrary shell.
 
 ## ChatGPT MCP connection
 
@@ -18,7 +18,7 @@ Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent.
 - `regen_device_workspace`: inspect the paired project root.
 - `regen_device_list`: list a directory in the project.
 - `regen_device_read`: read UTF-8 text files up to 1 MiB.
-- `regen_device_write`: queue a text-file write up to 512 KiB.
+- `regen_device_write`: queue a text-file write up to 512 KiB.\n- `regen_device_engine_task`: run a fixed Godot operation (`version`, `import`, `validate`, `smoke_test`, `export_debug`, `export_release`) after local terminal confirmation.
 - `regen_device_job_status`: retrieve the result of an operation.
 - `regen_unpair_device`: revoke the device pairing for the current MCP session.
 
@@ -30,15 +30,15 @@ In Termux, check `node -v` first. Then run:
 
 ```sh
 mkdir -p "$HOME/ReGenProjects/MyGame"
-curl -fL "https://raw.githubusercontent.com/cezii-pixel/ReGen-Godot-/feature/local-bridge-v1/tools/regen-mcp/agent.mjs" -o "$HOME/regen-agent.mjs"
+curl -fL "https://raw.githubusercontent.com/cezii-pixel/ReGen-Godot-/feature/game-pipeline-v1/tools/regen-mcp/agent.mjs" -o "$HOME/regen-agent.mjs"
 REGEN_WORKSPACE_ROOT="$HOME/ReGenProjects/MyGame" REGEN_DEVICE_LABEL="Android Termux" node "$HOME/regen-agent.mjs"
 ```
 
-Replace the example project folder with the actual folder you want ReGen MCP to access. If `curl` is not installed, install it with `pkg install curl`. The agent prints a one-time 24-character pairing code. Keep Termux running and enter that code with the `regen_pair_device` MCP tool in the same ChatGPT MCP session. After pairing, use the workspace/list/read tools.
+Replace the example project folder with the actual folder you want ReGen MCP to access. If `curl` is not installed, install it with `pkg install curl`. The agent prints a one-time 24-character pairing code. Keep Termux running and enter that code with the `regen_pair_device` MCP tool in the same ChatGPT MCP session. After pairing, use workspace/list/read/write tools and `regen_device_engine_task`.
 
 The agent polls the relay over outbound HTTPS, so the device does not need a public IP address, inbound port forwarding, or a domain of its own. It stores its local device credential in `~/.regen-agent/device.json` with restrictive file permissions. Keep that file private. If pairing has been revoked, remove that file and restart the agent to create a new pairing.
 
-## Write approval
+## Godot tasks\n\nSet `REGEN_GODOT_BIN` if the Godot editor executable is not available as `godot` in `PATH`. The project root must contain `project.godot`. Each task displays its operation and export details in the local terminal and runs only after the operator types `RUN`. The runner uses `spawn()` with `shell: false` and a fixed operation-to-argument map.\n\nSupported tasks:\n\n- `version`: report the local Godot editor version.\n- `import`: import project resources in headless mode.\n- `validate`: start the headless editor and quit after loading the project.\n- `smoke_test`: run the main project headlessly for 120 frames.\n- `export_debug` / `export_release`: export using a named preset to a path under `builds/`. The preset must already exist in `export_presets.cfg`, and export templates must be installed.\n\nExports are limited to `builds/`. The runner captures bounded stdout/stderr, enforces a 10-minute timeout, and reports the exit code. A successful export is not a substitute for installing and testing the resulting package on target hardware.\n\n## Write approval
 
 A call to `regen_device_write` only queues a request. The local agent prints the destination path, byte count, and SHA-256 digest in the device terminal. It writes only after the person at that terminal types the exact word `APPLY`. Without an interactive terminal, writes are rejected. The result can then be retrieved with `regen_device_job_status`.
 
@@ -50,7 +50,7 @@ A call to `regen_device_write` only queues a request. The local agent prints the
 - The agent is restricted to the configured project root and rejects traversal paths and symlinks.
 - Reads are limited to UTF-8 text files up to 1 MiB.
 - Writes are limited to UTF-8 text up to 512 KiB and require local terminal confirmation.
-- No arbitrary shell commands, editor automation, asset import, game execution, or local APK builds are exposed.
+- No arbitrary shell commands are exposed. Fixed Godot CLI tasks are separately allowlisted and require local terminal confirmation.\n- GUI editor automation, binary asset transfer, Blender integration, interactive visual playtesting, automated repair loops, and publishing/signing integrations are not yet implemented.
 - Unpairing revokes the device credential server-side.
 
 Do not expose a local bridge port to the public internet. Do not run the agent with elevated privileges.
@@ -59,7 +59,7 @@ Do not expose a local bridge port to the public internet. Do not run the agent w
 
 - Worker: `worker.js`
 - Durable Object relay: `relay-do.js`
-- Device agent: `agent.mjs`
+- Device agent: `agent.mjs`\n- Fixed Godot CLI runner: `engine-runner.mjs`\n- Godot CLI runner tests: `engine-runner.test.mjs`
 - Worker configuration: `wrangler.toml`
 - Local relay tests: `test/relay-do.test.mjs`
 - CI smoke test: `.github/workflows/regen-mcp-smoke.yml`
