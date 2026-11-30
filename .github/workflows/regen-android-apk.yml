@@ -57,7 +57,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -120,6 +119,11 @@ jobs:
             exit 1
           fi
           cp "${apks[@]}" dist/
+          for apk in dist/*.apk; do
+            "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose "$apk"
+            "$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$apk" | grep -q "^package: name='com.regen.engine.editor"
+            "$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$apk" | grep -q "application-label:'ReGen Engine"
+          done
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
           ls -lh dist/
 
