@@ -93,6 +93,7 @@ func _build_panel() -> Control:
     model_edit = LineEdit.new()
     model_edit.placeholder_text = "Model ID"
     model_edit.text = "local-model"
+    model_edit.editable = false
     model_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     credentials.add_child(model_edit)
     root.add_child(credentials)
