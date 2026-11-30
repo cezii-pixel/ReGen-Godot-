@@ -35,7 +35,7 @@ func start(context_size: int = 4096, port: int = 8080) -> Dictionary:
 		return {"ok": false, "error": "Local GGUF model missing: " + model}
 	if process_id > 0 and OS.is_process_running(process_id):
 		return {"ok": true, "message": "Local model runtime is already running.", "pid": process_id}
-	var args := PackedStringArray(["--model", model, "--host", "127.0.0.1", "--port", str(port), "--ctx-size", str(clampi(context_size, 1024, 32768)), "--parallel", "1"])
+	var args := PackedStringArray(["--model", model, "--host", "127.0.0.1", "--port", str(port), "--ctx-size", str(clampi(context_size, 1024, 32768)), "--parallel", "1", "--alias", "local-model", "--no-webui"])
 	process_id = OS.create_process(executable, args, false)
 	if process_id <= 0:
 		return {"ok": false, "error": "Could not launch llama-server. Check executable permissions and platform compatibility."}
