@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile, readdir, lstat, realpath, open, rename, unl
 import { createInterface } from "node:readline/promises";
 import { runGodotTask } from "./engine-runner.mjs";
 import { validateAssetImport, downloadAssetBytes } from "./asset-import.mjs";
+import { createProjectFiles } from "./project-writer.mjs";
 import { stdin, stdout } from "node:process";
 
 function parseRelativePath(value) {
@@ -160,10 +161,31 @@ async function importAsset(command) {
   return { imported: true, path: command.path, bytes: downloaded.bytes.length, sha256: digest, content_type: downloaded.contentType, source_host: downloaded.finalHost };
 }
 
+async function createProjectFileBatch(command) {
+  return await createProjectFiles({
+    workspaceRoot: root,
+    files: command.files,
+    confirm: async preview => {
+      if (!stdin.isTTY) return false;
+      const rl = createInterface({ input: stdin, output: stdout });
+      try {
+        console.log("\nPROJECT FILE CREATION REQUEST");
+        console.log("Files: " + preview.total_files);
+        console.log("Total bytes: " + preview.total_bytes);
+        console.log("Batch SHA-256: " + preview.sha256);
+        for (const file of preview.files) console.log("  " + file.path + " (" + file.bytes + " bytes, " + file.sha256.slice(0, 12) + ")");
+        const answer = await rl.question("Type CREATE to create these new files without overwriting existing files: ");
+        return answer.trim() === "CREATE";
+      } finally { rl.close(); }
+    }
+  });
+}
+
 async function execute(command) {
   if (command.type === "workspace") {
-    return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation", "asset-import", "godot-import", "godot-validate", "godot-smoke-test", "godot-export"], restrictions: ["workspace-scoped", "no-arbitrary-shell", "fixed-godot-operations-only", "local-confirmation-required"] };
+    return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation", "asset-import", "project-scaffold", "godot-import", "godot-validate", "godot-smoke-test", "godot-export"], restrictions: ["workspace-scoped", "no-arbitrary-shell", "fixed-godot-operations-only", "local-confirmation-required"] };
   }
+  if (command.type === "project_files") return await createProjectFileBatch(command);
   if (command.type === "asset_import") return await importAsset(command);
   if (command.type === "engine_task") {
     if (!await confirmEngineTask(command)) return { approved: false, message: "Engine task rejected locally." };
