@@ -34,8 +34,6 @@ const TOOLS = [
     },
     securitySchemes: [{ type: "noauth" }],
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
-  }
-
   },
   {
     name: "regen_pair_device",
