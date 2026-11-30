@@ -47,6 +47,34 @@ test("device credentials required for polling", async () => {
   assert.equal(response.status, 401);
 });
 
+test("registered device waits safely for MCP pairing before polling jobs", async () => {
+  const storage = new MemoryStorage();
+  const relay = new ReGenRelay({ storage });
+  const deviceId = randomUUID();
+  const sessionId = randomUUID();
+  const pairingCode = "b2c3d4e5f60718293a4b5c6d";
+  const token = "pending-device-local-token";
+  const registered = await call(relay, "/register", {
+    deviceId, pairingHash: hash(pairingCode), tokenHash: hash(token), label: "pending-device"
+  });
+  assert.equal(registered.status, 201);
+
+  const waiting = await call(relay, "/poll", { deviceId, tokenHash: hash(token) });
+  assert.equal(waiting.status, 200);
+  assert.equal(waiting.body.pairingPending, true);
+  assert.equal(waiting.body.job, null);
+
+  const paired = await call(relay, "/pair", { pairingHash: hash(pairingCode), sessionId });
+  assert.equal(paired.status, 200);
+  const active = await call(relay, "/poll", { deviceId, tokenHash: hash(token) });
+  assert.equal(active.status, 200);
+  assert.equal(active.body.pairingPending, undefined);
+  assert.equal(active.body.job, null);
+
+  const wrongToken = await call(relay, "/poll", { deviceId, tokenHash: hash("wrong-token") });
+  assert.equal(wrongToken.status, 401);
+});
+
 test("workspace jobs are session-bound and delivered only to paired device", async () => {
   const { relay, deviceId, sessionId, token } = await setup();
   const queued = await call(relay, "/enqueue", { sessionId, command: { type: "read", path: "project.godot" } });
