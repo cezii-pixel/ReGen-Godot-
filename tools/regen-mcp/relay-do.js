@@ -126,7 +126,11 @@ export class ReGenRelay {
       if (!validId(deviceId) || !validHash(tokenHash)) return json({ error: "Invalid device credentials." }, 400);
       const key = "device:" + deviceId;
       const device = await this.storage.get(key);
-      if (!device || !device.paired || device.tokenHash !== tokenHash.toLowerCase()) return json({ error: "Unauthorized device." }, 401);
+      if (!device || device.tokenHash !== tokenHash.toLowerCase()) return json({ error: "Unauthorized device." }, 401);
+      // A freshly registered device must keep polling while the MCP client redeems
+      // its one-time code. Treat valid-but-unpaired credentials as a pending state,
+      // not as an authentication failure that terminates the local agent.
+      if (!device.paired) return json({ job: null, pairingPending: true });
       const queue = Array.isArray(device.queue) ? device.queue : [];
       while (queue.length) {
         const jobId = queue.shift();
