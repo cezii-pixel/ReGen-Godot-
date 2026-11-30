@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ReGenResourceManager" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+    <brief_description>
+        Provides a small path-keyed cache for resources loaded through Godot's ResourceLoader.
+    </brief_description>
+    <description>
+        ReGenResourceManager retains references to loaded resources and reuses them for repeated requests through the same path. The cache is protected against concurrent map access. Actual resource decoding and loading are delegated to Godot's ResourceLoader. A resource already returned to a caller remains alive while that caller retains its Ref, even after the cache entry is removed.
+    </description>
+    <methods>
+        <method name="load_resource">
+            <return type="Resource" />
+            <param index="0" name="path" type="String" />
+            <description>Loads a resource through ResourceLoader or returns the cached resource for the same path. Returns null when the path is empty or loading fails.</description>
+        </method>
+        <method name="get_cached_resource">
+            <return type="Resource" />
+            <param index="0" name="path" type="String" />
+            <description>Returns the cached resource for a path, or null when no cache entry exists.</description>
+        </method>
+        <method name="unload_resource">
+            <return type="bool" />
+            <param index="0" name="path" type="String" />
+            <description>Removes one cache entry. Other Ref holders keep the resource alive.</description>
+        </method>
+        <method name="clear_cache">
+            <return type="void" />
+            <description>Removes all entries owned by this manager.</description>
+        </method>
+        <method name="get_cached_resource_count">
+            <return type="int" />
+            <description>Returns the number of entries currently held by this manager.</description>
+        </method>
+    </methods>
+</class>
