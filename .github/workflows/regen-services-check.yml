@@ -6,6 +6,7 @@ on:
     paths:
       - "tools/regen-download-portal/**"
       - "tools/regen-store/**"
+      - "infra/workers/**"
       - "docs/REGEN_SERVICE_HOSTNAMES.md"
       - ".github/workflows/regen-services-check.yml"
   pull_request:
@@ -33,6 +34,9 @@ jobs:
           node --check tools/regen-download-portal/worker.js
           node --check tools/regen-store/src/index.js
           node --check tools/regen-store/src/api.js
+          node --check infra/workers/engine/worker.js
+          node --check infra/workers/api/worker.js
+          node --check infra/workers/status/worker.js
       - name: Validate deployment configuration
         run: |
           grep -q '^name = "engine"' tools/regen-download-portal/wrangler.toml
