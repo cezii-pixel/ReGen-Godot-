@@ -523,3 +523,8 @@
 
 /thirdparty/                                  @godotengine/buildsystem
 /thirdparty/jolt_physics/                     @godotengine/buildsystem @godotengine/jolt-physics
+
+# ReGen project tooling
+/tools/regen-local-bridge/ @cezii-pixel
+/tools/regen-mcp/ @cezii-pixel
+/docs/REGEN_CONTRIBUTING.md @cezii-pixel
