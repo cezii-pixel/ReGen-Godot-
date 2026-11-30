@@ -19,7 +19,7 @@ Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent.
 - `regen_device_list`: list a directory in the project.
 - `regen_device_read`: read UTF-8 text files up to 1 MiB.
 - `regen_device_write`: queue a text-file write up to 512 KiB.
-- `regen_device_create_project_files`: create a reviewed batch of up to 40 new Godot project files (scenes, scripts, resources, and config), without overwriting existing files.
+- `regen_device_create_project_files`: create a reviewed batch of up to 40 new Godot project files (scenes, scripts, resources, and config), without overwriting existing files.\n- `regen_device_publish_github_release`: upload a build from `builds/` to a GitHub Release and publish it after local confirmation.
 - `regen_device_engine_task`: run a fixed Godot operation (`version`, `import`, `validate`, `smoke_test`, `export_debug`, `export_release`) after local terminal confirmation.
 - `regen_device_asset_import`: download GLB/GLTF/FBX/OBJ models, animated GLB/GLTF/FBX files, textures, or audio into a project asset folder after host allowlisting and local confirmation.
 - `regen_device_job_status`: retrieve the result of an operation.
@@ -34,14 +34,14 @@ In Termux, check `node -v` first. Then run:
 ```sh
 mkdir -p "$HOME/ReGenProjects/MyGame"
 curl -fL "https://raw.githubusercontent.com/cezii-pixel/ReGen-Godot-/feature/game-pipeline-v1/tools/regen-mcp/agent.mjs" -o "$HOME/regen-agent.mjs"
-REGEN_WORKSPACE_ROOT="$HOME/ReGenProjects/MyGame" REGEN_DEVICE_LABEL="Android Termux" REGEN_ASSET_HOSTS="your-asset-cdn.example" node "$HOME/regen-agent.mjs"
+REGEN_WORKSPACE_ROOT="$HOME/ReGenProjects/MyGame" REGEN_DEVICE_LABEL="Android Termux" REGEN_ASSET_HOSTS="your-asset-cdn.example" REGEN_GITHUB_REPO="owner/repository" node "$HOME/regen-agent.mjs"
 ```
 
 Replace the example project folder with the actual folder you want ReGen MCP to access. If `curl` is not installed, install it with `pkg install curl`. The agent prints a one-time 24-character pairing code. Keep Termux running and enter that code with the `regen_pair_device` MCP tool in the same ChatGPT MCP session. After pairing, use workspace/list/read/write tools, `regen_device_create_project_files` for initial project scaffolding, `regen_device_asset_import` for model/animation assets, and `regen_device_engine_task` for validation and builds.
 
 The agent polls the relay over outbound HTTPS, so the device does not need a public IP address, inbound port forwarding, or a domain of its own. It stores its local device credential in `~/.regen-agent/device.json` with restrictive file permissions. Keep that file private. If pairing has been revoked, remove that file and restart the agent to create a new pairing.
 
-## Project scaffolding
+## GitHub Release publishing\n\nTo publish from the paired device, set `REGEN_GITHUB_REPO` to `owner/repository` and `REGEN_GITHUB_TOKEN` in the local agent environment. Use a fine-grained token scoped only to that repository with Contents read/write permission. Never paste the token into ChatGPT or a project file. The token is read only by the local agent and is never sent through the MCP relay. The publisher accepts a regular file under `builds/` up to 500 MiB, creates a draft release, uploads the artifact, then publishes it. The local terminal displays the repository, tag, artifact size, and SHA-256 and requires the exact word `PUBLISH`. This publishes to GitHub Releases only; app stores, Steam, signing, and store metadata are separate workflows.\n\n## Project scaffolding
 
 `regen_device_create_project_files` creates 1 to 40 new UTF-8 text files in one reviewed batch, with a 1 MiB total limit. It creates parent directories safely, refuses duplicate paths and existing files, and rolls back files created by a failed batch. Use it for `project.godot`, `.tscn` scenes, `.gd` scripts, `.tres` resources, and other text-based Godot project files. Existing files are not overwritten; use `regen_device_write` for a single-file edit.
 
@@ -89,7 +89,7 @@ Do not expose a local bridge port to the public internet. Do not run the agent w
 - Durable Object relay: `relay-do.js`
 - Device agent: `agent.mjs`
 - Reviewed project file writer: `project-writer.mjs`
-- Project writer tests: `project-writer.test.mjs`
+- Project writer tests: `project-writer.test.mjs`\n- GitHub release publisher: `github-release.mjs`\n- Release publisher tests: `github-release.test.mjs`
 - Fixed Godot CLI runner: `engine-runner.mjs`
 - Godot CLI runner tests: `engine-runner.test.mjs`
 - Worker configuration: `wrangler.toml`
