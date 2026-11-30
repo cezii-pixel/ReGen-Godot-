@@ -38,7 +38,9 @@ test("3D starter creates a playable third-person controller and collision world"
   assert.match(script, /Camera3D\.new\(\)/);
   assert.match(script, /Input\.get_vector/);
   assert.match(script, /Input\.is_action_just_pressed\("ui_accept"\)/);
+  assert.match(script, /player\.get_gravity\(\)/);
   assert.match(script, /player\.move_and_slide\(\)/);
+  assert.doesNotMatch(script, /(?<!player\.)get_gravity\(\)/);
   assert.match(script, /Input\.MOUSE_MODE_CAPTURED/);
 });
 
