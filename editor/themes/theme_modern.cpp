@@ -1622,11 +1622,12 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 	{
 		Ref<StyleBoxFlat> style_project_list = p_config.base_style->duplicate();
 		style_project_list->set_bg_color(p_config.surface_low_color);
+		style_project_list->set_corner_radius_all(8 * EDSCALE);
 
 		p_theme->set_stylebox("panel_container", "ProjectManager", p_config.foreground_panel);
 		p_theme->set_stylebox("project_list", "ProjectManager", style_project_list);
 		p_theme->set_stylebox("quick_settings_panel", "ProjectManager", style_project_list);
-		p_theme->set_constant("sidebar_button_icon_separation", "ProjectManager", EDSCALE_RND(6));
+		p_theme->set_constant("sidebar_button_icon_separation", "ProjectManager", EDSCALE_RND(8));
 		p_theme->set_icon("browse_folder", "ProjectManager", p_theme->get_icon(SNAME("FolderBrowse"), EditorStringName(EditorIcons)));
 		p_theme->set_icon("browse_file", "ProjectManager", p_theme->get_icon(SNAME("FileBrowse"), EditorStringName(EditorIcons)));
 
