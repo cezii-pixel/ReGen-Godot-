@@ -11,6 +11,7 @@ Implemented:
 - Bind the server to 127.0.0.1 only.
 - Require a bearer access token for API routes.
 - Require a separate local approval key and terminal confirmation before a write ticket is issued.
+- Provide a local CLI that submits the exact approved file bytes after confirmation and reports the verified write result.
 - Bind each ticket to one exact relative path and SHA-256 content hash; tickets expire after 120 seconds and are single-use.
 - Reject traversal segments, absolute paths, symlinks, binary reads, and paths outside the configured workspace.
 
@@ -52,9 +53,9 @@ All routes except GET /health require Authorization: Bearer $REGEN_BRIDGE_TOKEN.
 
 The source file is hashed before approval. The terminal shows the destination, byte count, and hash. Type exactly YES to mint a one-time ticket:
 
-    REGEN_BRIDGE_TOKEN="$REGEN_BRIDGE_TOKEN" REGEN_LOCAL_APPROVAL_KEY="$REGEN_LOCAL_APPROVAL_KEY" node src/cli.mjs approve-write scripts/player.gd ./player.gd
+    REGEN_BRIDGE_URL="http://127.0.0.1:8765" REGEN_BRIDGE_TOKEN="$REGEN_BRIDGE_TOKEN" REGEN_LOCAL_APPROVAL_KEY="$REGEN_LOCAL_APPROVAL_KEY" node src/cli.mjs approve-write scripts/player.gd ./player.gd
 
-The CLI submits the approved bytes immediately using the one-time ticket. It prints the final path, byte count, and SHA-256 only after the bridge confirms the write. The ticket is valid for 120 seconds and only for the approved path and content. A changed payload is rejected.
+The CLI displays the destination, source file, byte count, and SHA-256, then asks for the exact confirmation word `YES`. It requests a one-time ticket and immediately submits the same bytes. The ticket expires after 120 seconds and is bound to the approved path and content hash. A changed payload or replay is rejected. Parent directories must already exist.
 
 ## ChatGPT integration status
 
