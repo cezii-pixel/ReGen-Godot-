@@ -1,0 +1,30 @@
+name: ReGen Local Bridge tests
+
+on:
+  push:
+    paths:
+      - "tools/regen-local-bridge/**"
+      - ".github/workflows/regen-local-bridge.yml"
+  pull_request:
+    paths:
+      - "tools/regen-local-bridge/**"
+      - ".github/workflows/regen-local-bridge.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run local bridge security and API tests
+        working-directory: tools/regen-local-bridge
+        run: npm test
