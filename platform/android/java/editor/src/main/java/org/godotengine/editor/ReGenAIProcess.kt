@@ -25,6 +25,7 @@ object ReGenAIProcess {
                 "--port", port.toString(),
                 "--ctx-size", contextSize.coerceIn(1024, 8192).toString(),
                 "--parallel", "1",
+                "--alias", "local-model",
                 "--no-webui"
             )
             process = ProcessBuilder(args).redirectErrorStream(true).redirectOutput(log).start()
