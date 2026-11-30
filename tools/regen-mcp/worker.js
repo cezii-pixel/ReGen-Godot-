@@ -1,5 +1,5 @@
 import { ReGenRelay } from "./relay-do.js";
-const SERVER = { name: "regen-engine-mcp", version: "0.3.0" };
+const SERVER = { name: "regen-engine-mcp", version: "0.4.0" };
 const SUPPORTED_PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const ALLOWED_ORIGINS = new Set(["https://chatgpt.com", "https://chat.openai.com"]);
 const TOOLS = [
@@ -67,6 +67,13 @@ const TOOLS = [
     name: "regen_device_write",
     description: "Queue a UTF-8 text file write up to 512 KiB. The paired device agent displays the exact path, byte count and hash, then requires local terminal confirmation.",
     inputSchema: { type: "object", properties: { path: { type: "string", minLength: 1, maxLength: 512 }, content: { type: "string", maxLength: 500000 } }, required: ["path", "content"], additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
+  },
+  {
+    name: "regen_device_engine_task",
+    description: "Run one fixed Godot CLI operation on the paired local project: version, import, validate, smoke_test, export_debug, or export_release. Every operation requires confirmation in the local terminal. No arbitrary shell commands are accepted.",
+    inputSchema: { type: "object", properties: { operation: { type: "string", enum: ["version", "import", "validate", "smoke_test", "export_debug", "export_release"] }, preset: { type: "string", maxLength: 80 }, output: { type: "string", maxLength: 240 } }, required: ["operation"], additionalProperties: false },
     securitySchemes: [{ type: "noauth" }],
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
   },
@@ -139,16 +146,23 @@ function engineInfo() {
 function capabilities() {
   return {
     implemented: [
-      "MCP Streamable HTTP JSON-RPC endpoint",
-      "Protocol initialization and version negotiation (2025-03-26, 2025-06-18, 2025-11-25)",
-      "Engine metadata lookup",
-      "Capability discovery",
-      "Text-only project blueprint generation"
+      "MCP Streamable HTTP endpoint and one-time paired-device relay",
+      "Workspace-scoped file list and UTF-8 reads",
+      "Locally confirmed text writes",
+      "Allowlisted Godot CLI version, import, editor validation, headless smoke test, and debug/release export tasks",
+      "Local terminal confirmation for every engine task",
+      "No arbitrary shell command interface"
     ],
-    implemented: ["MCP Streamable HTTP", "One-time device pairing", "Workspace-scoped list and text reads", "Local terminal confirmation for text writes"],
-    not_yet_implemented: ["ReGen editor automation", "Asset import workflows", "Game execution/debugging", "APK builds through the local editor"],
-    security_model: "Paired device token stored as a hash; MCP session-bound pairing; workspace-scoped file operations; local terminal confirmation for every write; no shell endpoint.",
-    next_component: "Editor automation and build pipelines require separate allowlists and approval gates."
+    not_yet_implemented: [
+      "Godot Editor GUI automation and live scene manipulation",
+      "Binary asset transfer and automated 3D model/animation import",
+      "Blender automation and rig/animation retargeting",
+      "Interactive visual playtesting and screenshot capture",
+      "Automated crash triage and source patch/retest loop",
+      "Publishing integrations and release signing"
+    ],
+    requirements: ["A paired device with Node.js 20+", "Godot editor executable available as godot or REGEN_GODOT_BIN", "Installed export templates and configured export_presets.cfg for builds"],
+    security_model: "Session-bound paired device; workspace-scoped operations; fixed argument allowlist; no shell; explicit local terminal confirmation."
   };
 }
 function blueprint(args) {
@@ -252,7 +266,7 @@ async function handle(request, env) {
       protocolVersion: selected,
       capabilities: { tools: { listChanged: false } },
       serverInfo: SERVER,
-      instructions: "Pair a local ReGen agent with regen_pair_device. Workspace reads and writes are limited to the configured project root. Every write requires confirmation in the local terminal. No shell execution, editor control, or builds are exposed."
+      instructions: "Pair a local ReGen agent with regen_pair_device. Workspace operations are limited to the configured project root. File writes and fixed Godot CLI tasks require local terminal confirmation. Arbitrary shell execution is not exposed."
     }}), { status: 200, headers: { ...responseHeaders(origin), "mcp-session-id": sessionId } });
   }
   const protocol = request.headers.get("MCP-Protocol-Version") || "2025-03-26";
@@ -277,6 +291,14 @@ async function handle(request, env) {
         if (!/^[a-f0-9]{24}$/i.test(args.pairing_code || "")) throw new Error("Pairing code must contain 24 hexadecimal characters.");
         const paired = await relayCall(env, "/pair", { pairingHash: await sha256Hex(args.pairing_code.toLowerCase()), sessionId });
         return rpc(id, textResult({ paired: true, device: paired.device, scope: "workspace files only" }), origin);
+      }
+      if (params.name === "regen_device_engine_task") {
+        if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
+        const command = { type: "engine_task", operation: args.operation };
+        if (args.preset !== undefined) command.preset = args.preset;
+        if (args.output !== undefined) command.output = args.output;
+        const queued = await relayCall(env, "/enqueue", { sessionId, command });
+        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "Type RUN in the paired device terminal when prompted.", next: "Call regen_device_job_status with this job_id after the local agent completes the task." }), origin);
       }
       if (["regen_device_workspace", "regen_device_list", "regen_device_read", "regen_device_write"].includes(params.name)) {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
