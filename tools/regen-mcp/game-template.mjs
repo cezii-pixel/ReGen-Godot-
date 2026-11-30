@@ -42,6 +42,39 @@ const PLAYER_SPEED := 260.0
 
 func _ready() -> void:
     player_position = get_viewport_rect().size * 0.5
+    _create_touch_controls()
+
+func _create_touch_controls() -> void:
+    if not (OS.has_feature("android") or OS.has_feature("ios")):
+        return
+    var layer := CanvasLayer.new()
+    var overlay := Control.new()
+    overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    layer.add_child(overlay)
+    add_child(layer)
+    var viewport_size := get_viewport_rect().size
+    _add_action_button(overlay, "↑", "ui_up", Vector2(88, viewport_size.y - 174))
+    _add_action_button(overlay, "←", "ui_left", Vector2(28, viewport_size.y - 116))
+    _add_action_button(overlay, "→", "ui_right", Vector2(148, viewport_size.y - 116))
+    _add_action_button(overlay, "↓", "ui_down", Vector2(88, viewport_size.y - 58))
+
+func _add_action_button(parent: Control, label_text: String, action: StringName, button_position: Vector2) -> void:
+    var button := Button.new()
+    button.text = label_text
+    button.position = button_position
+    button.size = Vector2(58, 58)
+    button.custom_minimum_size = Vector2(58, 58)
+    button.focus_mode = Control.FOCUS_NONE
+    button.modulate = Color(1, 1, 1, 0.78)
+    button.button_down.connect(_press_action.bind(action))
+    button.button_up.connect(_release_action.bind(action))
+    parent.add_child(button)
+
+func _press_action(action: StringName) -> void:
+    Input.action_press(action)
+
+func _release_action(action: StringName) -> void:
+    Input.action_release(action)
 
 func _process(delta: float) -> void:
     var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
@@ -76,6 +109,7 @@ func _ready() -> void:
     _create_level()
     _create_player()
     _create_hud()
+    _create_touch_controls()
 
 func _create_environment() -> void:
     var world := WorldEnvironment.new()
@@ -171,7 +205,7 @@ func _create_player() -> void:
 func _create_hud() -> void:
     var layer := CanvasLayer.new()
     var label := Label.new()
-    label.text = "ReGen 3D Starter   |   WASD / Arrows: move   Space: jump   Right mouse: orbit   Esc: release"
+    label.text = "ReGen 3D Starter   |   WASD / Arrows: move   Space: jump   Right mouse or right-side touch: orbit"
     label.position = Vector2(20, 18)
     label.add_theme_font_size_override("font_size", 16)
     label.add_theme_color_override("font_color", Color("#e8eef7"))
@@ -189,8 +223,48 @@ func _unhandled_input(event: InputEvent) -> void:
     elif event is InputEventMouseButton and event.pressed:
         if event.button_index == MOUSE_BUTTON_RIGHT:
             Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+    elif event is InputEventScreenDrag and event.position.x > get_viewport_rect().size.x * 0.45:
+        camera_pivot.rotation.y -= event.relative.x * MOUSE_SENSITIVITY
+        camera_pivot.rotation.x = clampf(
+            camera_pivot.rotation.x - event.relative.y * MOUSE_SENSITIVITY,
+            deg_to_rad(-55.0),
+            deg_to_rad(35.0)
+        )
     elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
         Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _create_touch_controls() -> void:
+    if not (OS.has_feature("android") or OS.has_feature("ios")):
+        return
+    var layer := CanvasLayer.new()
+    var overlay := Control.new()
+    overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    layer.add_child(overlay)
+    add_child(layer)
+    var viewport_size := get_viewport_rect().size
+    _add_action_button(overlay, "↑", "ui_up", Vector2(88, viewport_size.y - 174))
+    _add_action_button(overlay, "←", "ui_left", Vector2(28, viewport_size.y - 116))
+    _add_action_button(overlay, "→", "ui_right", Vector2(148, viewport_size.y - 116))
+    _add_action_button(overlay, "↓", "ui_down", Vector2(88, viewport_size.y - 58))
+    _add_action_button(overlay, "JUMP", "ui_accept", Vector2(viewport_size.x - 104, viewport_size.y - 112), Vector2(76, 76))
+
+func _add_action_button(parent: Control, label_text: String, action: StringName, button_position: Vector2, button_size: Vector2 = Vector2(58, 58)) -> void:
+    var button := Button.new()
+    button.text = label_text
+    button.position = button_position
+    button.size = button_size
+    button.custom_minimum_size = button_size
+    button.focus_mode = Control.FOCUS_NONE
+    button.modulate = Color(1, 1, 1, 0.78)
+    button.button_down.connect(_press_action.bind(action))
+    button.button_up.connect(_release_action.bind(action))
+    parent.add_child(button)
+
+func _press_action(action: StringName) -> void:
+    Input.action_press(action)
+
+func _release_action(action: StringName) -> void:
+    Input.action_release(action)
 
 func _physics_process(delta: float) -> void:
     if not is_instance_valid(player):
