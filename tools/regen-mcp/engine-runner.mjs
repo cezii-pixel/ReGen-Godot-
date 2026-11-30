@@ -50,6 +50,29 @@ async function prepareExportTarget(projectRoot, outputPath) {
   if (parent !== root && !parent.startsWith(root + path.sep)) throw new Error("Export parent escaped project root.");
 }
 
+export function parseGodotDiagnostics(stdout = "", stderr = "") {
+  const lines = (String(stdout) + "\n" + String(stderr)).split(/\r?\n/);
+  const diagnostics = [];
+  const seen = new Set();
+  for (const line of lines) {
+    if (!/(?:SCRIPT ERROR|ERROR|WARNING):/i.test(line)) continue;
+    const location = line.match(/(res:\/\/[^:\s]+):(\d+)/);
+    const severity = /WARNING:/i.test(line) ? "warning" : "error";
+    const item = {
+      severity,
+      message: line.trim().slice(0, 2000),
+      path: location?.[1] || null,
+      line: location ? Number(location[2]) : null
+    };
+    const key = item.severity + "|" + item.message;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    diagnostics.push(item);
+    if (diagnostics.length >= 100) break;
+  }
+  return diagnostics;
+}
+
 export async function runGodotTask({ projectRoot, operation, preset, output, binary = process.env.REGEN_GODOT_BIN || "godot", timeoutMs = DEFAULT_TIMEOUT }) {
   await access(path.join(projectRoot, "project.godot"));
   const plan = buildGodotArgs({ operation, projectRoot, preset, output });
@@ -83,7 +106,16 @@ export async function runGodotTask({ projectRoot, operation, preset, output, bin
     output_truncated: overflow,
     stdout,
     stderr,
+    diagnostics: parseGodotDiagnostics(stdout, stderr),
     duration_ms: Date.now() - startedAt,
     artifact: plan.outputPath && result.code === 0 ? plan.outputPath : null
   };
+}
+
+export async function runGodotDebugCycle({ projectRoot, binary = process.env.REGEN_GODOT_BIN || "godot" }) {
+  const validation = await runGodotTask({ projectRoot, operation: "validate", binary });
+  if (!validation.success) return { success: false, stopped_at: "validate", validation, smoke_test: null, diagnostics: validation.diagnostics };
+  const smokeTest = await runGodotTask({ projectRoot, operation: "smoke_test", binary });
+  const diagnostics = [...validation.diagnostics, ...smokeTest.diagnostics].slice(0, 100);
+  return { success: smokeTest.success, stopped_at: smokeTest.success ? null : "smoke_test", validation, smoke_test: smokeTest, diagnostics };
 }
