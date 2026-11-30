@@ -116,14 +116,15 @@ jobs:
             find bin/android_editor_builds -maxdepth 2 -type f -print || true
             exit 1
           fi
-          apksigner verify --verbose "$apk"
-          package="$(apkanalyzer manifest application-id "$apk")"
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose "$apk"
+          package="$("$ANDROID_HOME/build-tools/36.1.0/apkanalyzer" manifest application-id "$apk")"
           if [ "$package" != "com.regen.engine.editor" ]; then
             echo "Unexpected Android package ID: $package" >&2
             exit 1
           fi
           echo "Verified APK: $apk"
           echo "Package ID: $package"
+          sha256sum bin/android_editor_builds/*.apk > bin/android_editor_builds/SHA256SUMS.txt
 
       - name: Build ReGen Android debug export template (arm64-v8a)
         run: scons platform=android target=template_debug arch=arm64 generate_android_binaries=yes -j2
@@ -136,14 +137,16 @@ jobs:
           test -s bin/android_debug.apk
           test -s bin/android_release.apk
           test -s bin/android_source.zip
-          apksigner verify --verbose bin/android_debug.apk
-          apksigner verify --verbose bin/android_release.apk
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose bin/android_debug.apk
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose bin/android_release.apk
 
       - name: Upload ReGen Android editor APK
         uses: actions/upload-artifact@v4
         with:
           name: regen-android-editor-arm64
-          path: bin/android_editor_builds/*.apk
+          path: |
+            bin/android_editor_builds/*.apk
+            bin/android_editor_builds/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
 
