@@ -2,22 +2,59 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createGameTemplate } from "./game-template.mjs";
 
-test("creates a complete minimal 3D Godot starter project", () => {
-  const files = createGameTemplate({ title: "Orbit Lab", perspective: "3d", platform: "android" });
-  assert.equal(files.length, 4);
-  assert.ok(files.some(file => file.path === "project.godot"));
-  assert.match(files.find(file => file.path === "scripts/main_3d.gd").content, /Camera3D/);
-  assert.match(files.find(file => file.path === "scenes/Main3D.tscn").content, /Node3D/);
+test("2D starter creates a runnable scene and bounded movement demo", () => {
+  const files = createGameTemplate({ title: "Pocket World", perspective: "2d", platform: "android" });
+  assert.deepEqual(files.map(file => file.path), [
+    "project.godot",
+    "scenes/Main2D.tscn",
+    "scripts/main_2d.gd",
+    "README-ReGen-Starter.md"
+  ]);
+  const project = files.find(file => file.path === "project.godot").content;
+  const script = files.find(file => file.path === "scripts/main_2d.gd").content;
+  assert.match(project, /run\/main_scene="res:\/\/scenes\/Main2D\.tscn"/);
+  assert.match(project, /renderer\/rendering_method\.mobile="gl_compatibility"/);
+  assert.match(script, /Input\.get_vector/);
+  assert.match(script, /player_position\.clamp/);
+  assert.match(script, /func _draw\(\)/);
 });
 
-test("creates a playable 2D movement starter", () => {
-  const files = createGameTemplate({ title: "Pixel Runner", perspective: "2d" });
-  assert.match(files.find(file => file.path === "scripts/main_2d.gd").content, /Input.get_vector/);
-  assert.match(files.find(file => file.path === "scenes/Main2D.tscn").content, /Node2D/);
+test("3D starter creates a playable third-person controller and collision world", () => {
+  const files = createGameTemplate({ title: "Skyline", perspective: "3d", platform: "desktop-and-mobile" });
+  assert.deepEqual(files.map(file => file.path), [
+    "project.godot",
+    "scenes/Main3D.tscn",
+    "scripts/main_3d.gd",
+    "README-ReGen-Starter.md"
+  ]);
+  const project = files.find(file => file.path === "project.godot").content;
+  const scene = files.find(file => file.path === "scenes/Main3D.tscn").content;
+  const script = files.find(file => file.path === "scripts/main_3d.gd").content;
+  assert.match(project, /run\/main_scene="res:\/\/scenes\/Main3D\.tscn"/);
+  assert.match(scene, /type="Node3D"/);
+  assert.match(script, /CharacterBody3D\.new\(\)/);
+  assert.match(script, /CapsuleShape3D\.new\(\)/);
+  assert.match(script, /StaticBody3D\.new\(\)/);
+  assert.match(script, /Camera3D\.new\(\)/);
+  assert.match(script, /Input\.get_vector/);
+  assert.match(script, /Input\.is_action_just_pressed\("ui_accept"\)/);
+  assert.match(script, /player\.move_and_slide\(\)/);
+  assert.match(script, /Input\.MOUSE_MODE_CAPTURED/);
 });
 
-test("rejects invalid title, perspective and platform", () => {
-  assert.throws(() => createGameTemplate({ title: "", perspective: "3d" }), /title/);
-  assert.throws(() => createGameTemplate({ title: "Game", perspective: "vr" }), /2D or 3D/);
-  assert.throws(() => createGameTemplate({ title: "Game", platform: "console" }), /platform/);
+test("starter metadata preserves printable titles and selected targets", () => {
+  const files = createGameTemplate({ title: "  My <Game>  ", perspective: "3d", platform: "android" });
+  const project = files.find(file => file.path === "project.godot").content;
+  const readme = files.find(file => file.path === "README-ReGen-Starter.md").content;
+  assert.match(project, /config\/name="My <Game>"/);
+  assert.match(readme, /- Target: android/);
+  assert.match(readme, /- Perspective: 3d/);
+});
+
+test("starter rejects invalid titles, perspective, and platform", () => {
+  for (const title of ["", "  ", "x".repeat(81), "bad\nname", "bad\0name"]) {
+    assert.throws(() => createGameTemplate({ title, perspective: "3d" }));
+  }
+  assert.throws(() => createGameTemplate({ title: "Valid", perspective: "2.5d" }));
+  assert.throws(() => createGameTemplate({ title: "Valid", perspective: "3d", platform: "console" }));
 });
