@@ -11,7 +11,17 @@ The Cloudflare account workers.dev subdomain is `regen-engine`. Cloudflare Worke
 | Engine home and downloads | https://engine.regen-engine.workers.dev | `engine` | Official landing page and verified engine release entry point |
 | Asset Store | https://store.regen-engine.workers.dev | `store` | Catalog UI and Store read API |
 | Public API gateway | https://api.regen-engine.workers.dev | `api` | Stable API-only hostname, forwarding to Store API v1 |
+| Service status | https://status.regen-engine.workers.dev | `status` | Live health checks for Engine, Store and API |
 | MCP relay | https://regen-engine-mcp.regen-engine.workers.dev | `regen-engine-mcp` | Existing MCP relay; keep its Durable Object binding intact |
+
+## Worker source
+
+Cloudflare Worker source is versioned in this repository:
+
+- `infra/workers/engine/worker.js`
+- `infra/workers/api/worker.js`
+- `infra/workers/status/worker.js`
+- `tools/regen-store/src/index.js`
 
 ## API routes
 
@@ -41,9 +51,8 @@ The Store API remains available under `https://store.regen-engine.workers.dev/ap
 
 Use the same account namespace for future services:
 
-- `docs.regen-engine.workers.dev` - documentation
+- `docs.regen-engine.workers.dev` - documentation portal
 - `community.regen-engine.workers.dev` - community portal
-- `status.regen-engine.workers.dev` - service status
 - `mcp.regen-engine.workers.dev` - future short MCP alias, only after a safe migration of the existing relay and its Durable Object binding
 
 Do not create empty placeholder services just to reserve names. Deploy each service when it has a working purpose and health check.
@@ -57,5 +66,6 @@ If ReGen later owns a domain such as `regen-engine.dev`, attach it as a Cloudfla
 - `api.regen-engine.dev` to the API gateway
 - `community.regen-engine.dev` to Community
 - `docs.regen-engine.dev` to Documentation
+- `status.regen-engine.dev` to the status page
 
 The workers.dev addresses should remain available as service fallbacks during migration.
