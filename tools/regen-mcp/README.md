@@ -20,7 +20,6 @@ Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent.
 - `regen_device_read`: read UTF-8 text files up to 1 MiB.
 - `regen_device_write`: queue a text-file write up to 512 KiB.
 - `regen_device_create_project_files`: create a reviewed batch of up to 40 new Godot project files (scenes, scripts, resources, and config), without overwriting existing files.
-- `regen_device_publish_github_release`: upload a local build artifact from `builds/` to a GitHub Release, then publish after local confirmation.
 - `regen_device_publish_github_release`: upload a build from `builds/` to a GitHub Release and publish it after local confirmation.
 - `regen_device_engine_task`: run a fixed Godot operation (`version`, `import`, `validate`, `smoke_test`, `export_debug`, `export_release`) after local terminal confirmation.
 - `regen_device_asset_import`: download GLB/GLTF/FBX/OBJ models, animated GLB/GLTF/FBX files, textures, or audio into a project asset folder after host allowlisting and local confirmation.
