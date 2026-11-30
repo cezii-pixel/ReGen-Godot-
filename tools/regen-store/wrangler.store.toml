@@ -1,0 +1,8 @@
+name = "store"
+main = "src/index.js"
+compatibility_date = "2026-11-30"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "regen-store"
+database_id = "f8dc3cdd-18ea-4a80-881e-7337ef4a7339"
