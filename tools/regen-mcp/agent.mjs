@@ -1,0 +1,130 @@
+import path from "node:path";
+import os from "node:os";
+import { randomBytes, createHash } from "node:crypto";
+import { mkdir, readFile, writeFile, readdir, lstat, realpath, open, rename, unlink } from "node:fs/promises";
+import { createInterface } from "node:readline/promises";
+import { stdin, stdout } from "node:process";
+import { resolveWorkspacePath } from "../regen-local-bridge/src/security.mjs";
+
+const relay = (process.env.REGEN_RELAY_URL || "https://regen-engine-mcp.regen-engine.workers.dev").replace(/\/$/, "");
+const rootInput = process.env.REGEN_WORKSPACE_ROOT;
+const stateDir = path.join(os.homedir(), ".regen-agent");
+const stateFile = path.join(stateDir, "device.json");
+const sha256 = (value) => createHash("sha256").update(value).digest("hex");
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+if (!rootInput || !path.isAbsolute(rootInput)) {
+  console.error("Set REGEN_WORKSPACE_ROOT to an absolute project directory.");
+  process.exit(2);
+}
+const root = await realpath(rootInput);
+
+async function api(route, body) {
+  const response = await fetch(relay + route, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "Relay request failed (" + response.status + ").");
+  return data;
+}
+
+async function loadOrPair() {
+  await mkdir(stateDir, { recursive: true, mode: 0o700 });
+  try {
+    const saved = JSON.parse(await readFile(stateFile, "utf8"));
+    if (saved.deviceId && saved.token) {
+      const check = await fetch(relay + "/health");
+      if (check.ok) return saved;
+    }
+  } catch {}
+  const deviceId = crypto.randomUUID();
+  const token = randomBytes(32).toString("hex");
+  const pairingCode = randomBytes(12).toString("hex");
+  await api("/device/register", {
+    deviceId, pairingHash: sha256(pairingCode), tokenHash: sha256(token),
+    label: process.env.REGEN_DEVICE_LABEL || os.hostname() || "Android Termux"
+  });
+  const saved = { deviceId, token };
+  await writeFile(stateFile, JSON.stringify(saved), { mode: 0o600 });
+  console.log("\nReGen device pairing code (valid for 10 minutes):");
+  console.log(pairingCode);
+  console.log("Enter this code with the regen_pair_device MCP tool. Keep it private.\n");
+  return saved;
+}
+
+async function confirmWrite(job) {
+  if (!stdin.isTTY) return false;
+  const rl = createInterface({ input: stdin, output: stdout });
+  try {
+    console.log("\nREMOTE FILE WRITE REQUEST");
+    console.log("Workspace: " + path.basename(root));
+    console.log("Path: " + job.command.path);
+    console.log("Bytes: " + Buffer.byteLength(job.command.content, "utf8"));
+    console.log("SHA-256: " + sha256(job.command.content));
+    const answer = await rl.question("Type APPLY to write this exact file, or anything else to reject: ");
+    return answer.trim() === "APPLY";
+  } finally { rl.close(); }
+}
+
+async function execute(command) {
+  if (command.type === "workspace") {
+    return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation"], restrictions: ["workspace-scoped", "no-shell", "no-editor-control", "no-build"] };
+  }
+  const { absolutePath } = await resolveWorkspacePath(root, command.path);
+  if (command.type === "list") {
+    const stat = await lstat(absolutePath);
+    if (!stat.isDirectory()) throw new Error("Path is not a directory.");
+    const entries = await readdir(absolutePath, { withFileTypes: true });
+    return { path: command.path, entries: entries.filter((e) => e.name !== ".git" && !e.isSymbolicLink()).map((e) => ({ name: e.name, type: e.isDirectory() ? "directory" : e.isFile() ? "file" : "other" })) };
+  }
+  if (command.type === "read") {
+    const stat = await lstat(absolutePath);
+    if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error("Only regular files up to 1 MiB can be read.");
+    const bytes = await readFile(absolutePath);
+    if (bytes.includes(0)) throw new Error("Binary files are not supported.");
+    const content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return { path: command.path, size: bytes.length, content };
+  }
+  if (command.type === "write") {
+    const data = Buffer.from(command.content, "utf8");
+    if (data.length > 512 * 1024 || data.includes(0)) throw new Error("Write must be UTF-8 text up to 512 KiB.");
+    new TextDecoder("utf-8", { fatal: true }).decode(data);
+    const parent = await realpath(path.dirname(absolutePath));
+    if (parent !== root && !parent.startsWith(root + path.sep)) throw new Error("Write escaped the workspace.");
+    try {
+      const existing = await lstat(absolutePath);
+      if (existing.isSymbolicLink() || !existing.isFile()) throw new Error("Only regular files may be replaced.");
+    } catch (error) { if (error.code !== "ENOENT") throw error; }
+    if (!await confirmWrite({ command })) return { approved: false, message: "Write rejected locally." };
+    const temp = path.join(parent, ".regen-agent-" + randomBytes(10).toString("hex") + ".tmp");
+    const handle = await open(temp, "wx", 0o600);
+    try { await handle.writeFile(data); await handle.sync(); } finally { await handle.close(); }
+    try { await rename(temp, absolutePath); } catch (error) { await unlink(temp).catch(() => {}); throw error; }
+    return { approved: true, path: command.path, bytesWritten: data.length, sha256: sha256(data) };
+  }
+  throw new Error("Unsupported operation.");
+}
+
+const device = await loadOrPair();
+console.log("ReGen Agent connected to relay: " + relay);
+console.log("Workspace: " + root);
+console.log("No shell execution, editor control, or build commands are available.");
+while (true) {
+  try {
+    const { job } = await api("/device/poll", { deviceId: device.deviceId, tokenHash: sha256(device.token) });
+    if (!job) { await sleep(1800); continue; }
+    try {
+      const result = await execute(job.command);
+      await api("/device/result", { deviceId: device.deviceId, tokenHash: sha256(device.token), jobId: job.jobId, result });
+      console.log("Completed " + job.command.type + " job " + job.jobId);
+    } catch (error) {
+      await api("/device/result", { deviceId: device.deviceId, tokenHash: sha256(device.token), jobId: job.jobId, error: error.message });
+      console.error("Job failed: " + error.message);
+    }
+  } catch (error) {
+    console.error("Relay unavailable: " + error.message);
+    await sleep(5000);
+  }
+}
