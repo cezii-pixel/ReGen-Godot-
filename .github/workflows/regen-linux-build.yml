@@ -1,0 +1,93 @@
+name: ReGen Linux editor build
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "SConstruct"
+      - "SCsub"
+      - "core/**"
+      - "editor/**"
+      - "modules/**"
+      - "platform/linuxbsd/**"
+      - "platform/x11/**"
+      - "platform/wayland/**"
+      - "version.py"
+      - ".github/workflows/regen-linux-build.yml"
+  pull_request:
+    paths:
+      - "SConstruct"
+      - "SCsub"
+      - "core/**"
+      - "editor/**"
+      - "modules/**"
+      - "platform/linuxbsd/**"
+      - "platform/x11/**"
+      - "platform/wayland/**"
+      - "version.py"
+      - ".github/workflows/regen-linux-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regen-linux-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-editor:
+    name: Build and smoke-test Linux editor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+          fetch-depth: 1
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config python3-dev \
+            libx11-dev libxcursor-dev libxinerama-dev libxi-dev \
+            libxrandr-dev libxrender-dev libxfixes-dev libxext-dev \
+            libwayland-dev libxkbcommon-dev \
+            libasound2-dev libpulse-dev libudev-dev \
+            libvulkan-dev libspeechd-dev libdbus-1-dev
+
+      - name: Install SCons
+        run: python3 -m pip install --user --break-system-packages scons
+
+      - name: Build ReGen editor
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          scons platform=linuxbsd target=editor -j2
+
+      - name: Locate built editor
+        shell: bash
+        run: |
+          editor="$(find bin -maxdepth 1 -type f -name 'regen*.linuxbsd.editor*' -print -quit)"
+          if [ -z "$editor" ]; then
+            echo "ReGen editor binary was not found in bin/." >&2
+            find bin -maxdepth 1 -type f -print || true
+            exit 1
+          fi
+          chmod +x "$editor"
+          echo "REGEN_EDITOR=$GITHUB_WORKSPACE/$editor" >> "$GITHUB_ENV"
+
+      - name: Run ReGen core runtime smoke test
+        run: |
+          "$REGEN_EDITOR" --headless \
+            --path modules/regen_core/tests \
+            --script res://runtime_info_smoke.gd
+
+      - name: Upload editor binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: regen-linuxbsd-editor
+          path: bin/regen*.linuxbsd.editor*
+          if-no-files-found: error
+          retention-days: 7
