@@ -59,8 +59,14 @@ export class ReGenRelay {
       const { sessionId, command } = body;
       const session = await this.storage.get("session:" + sessionId);
       if (!session) return json({ error: "No paired device in this MCP session. Pair first." }, 401);
-      if (!command || !["workspace", "list", "read", "write", "engine_task", "asset_import", "project_files"].includes(command.type)) return json({ error: "Unsupported operation." }, 400);
+      if (!command || !["workspace", "list", "read", "write", "engine_task", "asset_import", "project_files", "publish_release"].includes(command.type)) return json({ error: "Unsupported operation." }, 400);
       if (["list", "read", "write"].includes(command.type) && !validPath(command.path)) return json({ error: "Invalid workspace-relative path." }, 400);
+      if (command.type === "publish_release") {
+        if (typeof command.tag !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(command.tag)) return json({ error: "Invalid release tag." }, 400);
+        if (typeof command.title !== "string" || !command.title.trim() || command.title.length > 120) return json({ error: "Invalid release title." }, 400);
+        if (typeof command.notes !== "string" || command.notes.length > 5000) return json({ error: "Invalid release notes." }, 400);
+        if (typeof command.artifact_path !== "string" || command.artifact_path.length > 240 || !validPath(command.artifact_path) || !command.artifact_path.startsWith("builds/")) return json({ error: "Release artifact must be under builds/." }, 400);
+      }
       if (command.type === "project_files") {
         if (!Array.isArray(command.files) || command.files.length < 1 || command.files.length > 40) return json({ error: "Project file batch must contain 1 to 40 files." }, 400);
         const seen = new Set();
