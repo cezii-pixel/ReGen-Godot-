@@ -1,0 +1,375 @@
+@tool
+extends EditorPlugin
+
+const CONFIG_PATH := "user://regen_ai.cfg"
+const MAX_CONTEXT_FILES := 18
+const MAX_CONTEXT_BYTES := 90000
+const MAX_PATCH_FILES := 16
+const MAX_PATCH_BYTES := 900000
+const ALLOWED_EXTENSIONS := [".gd", ".tscn", ".tres", ".gdshader", ".gdshaderinc", ".cs", ".json", ".cfg", ".md", ".txt"]
+
+var http: HTTPRequest
+var panel_root: Control
+var endpoint_edit: LineEdit
+var model_edit: LineEdit
+var key_edit: LineEdit
+var prompt_edit: TextEdit
+var transcript: RichTextLabel
+var preview_edit: TextEdit
+var status_label: Label
+var apply_button: Button
+var pending_files: Array[Dictionary] = []
+var pending_summary := ""
+var busy := false
+
+func _enter_tree() -> void:
+    panel_root = _build_panel()
+    add_control_to_bottom_panel(panel_root, "ReGen AI")
+    http = HTTPRequest.new()
+    http.timeout = 180.0
+    add_child(http)
+    http.request_completed.connect(_on_request_completed)
+    _load_config()
+
+func _exit_tree() -> void:
+    if is_instance_valid(http):
+        http.cancel_request()
+    if is_instance_valid(panel_root):
+        remove_control_from_bottom_panel(panel_root)
+        panel_root.queue_free()
+
+
+func _build_panel() -> Control:
+    var root := VBoxContainer.new()
+    root.name = "ReGenAI"
+    root.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    root.add_theme_constant_override("separation", 8)
+
+    var heading := Label.new()
+    heading.text = "ReGen AI  /  Project Agent"
+    heading.add_theme_font_size_override("font_size", 18)
+    root.add_child(heading)
+
+    var endpoint_row := HBoxContainer.new()
+    endpoint_edit = LineEdit.new()
+    endpoint_edit.placeholder_text = "OpenAI-compatible endpoint"
+    endpoint_edit.text = "https://api.openai.com/v1/chat/completions"
+    endpoint_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    endpoint_row.add_child(endpoint_edit)
+    root.add_child(endpoint_row)
+
+    var credentials := HBoxContainer.new()
+    model_edit = LineEdit.new()
+    model_edit.placeholder_text = "Model ID"
+    model_edit.text = "gpt-4.1"
+    model_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    credentials.add_child(model_edit)
+    key_edit = LineEdit.new()
+    key_edit.placeholder_text = "API key (stored locally)"
+    key_edit.secret = true
+    key_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    credentials.add_child(key_edit)
+    root.add_child(credentials)
+
+    var save_row := HBoxContainer.new()
+    var save_button := Button.new()
+    save_button.text = "Save connection"
+    save_button.pressed.connect(_save_config)
+    save_row.add_child(save_button)
+    status_label = Label.new()
+    status_label.text = "Not connected"
+    status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    save_row.add_child(status_label)
+    root.add_child(save_row)
+
+    var separator := HSeparator.new()
+    root.add_child(separator)
+
+    transcript = RichTextLabel.new()
+    transcript.bbcode_enabled = true
+    transcript.fit_content = true
+    transcript.scroll_following = true
+    transcript.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    transcript.custom_minimum_size.y = 110
+    transcript.text = "[b]ReGen AI[/b]\nDescribe a feature, system, level, character, animation or bug. The agent reads relevant project files and proposes a reviewed patch."
+    root.add_child(transcript)
+
+    prompt_edit = TextEdit.new()
+    prompt_edit.custom_minimum_size.y = 90
+    prompt_edit.placeholder_text = "Example: Build a third-person combat prototype with lock-on, combo states, enemy AI and mobile controls..."
+    root.add_child(prompt_edit)
+
+    var actions := HBoxContainer.new()
+    var plan_button := Button.new()
+    plan_button.text = "Plan"
+    plan_button.pressed.connect(_submit.bind("plan"))
+    actions.add_child(plan_button)
+    var build_button := Button.new()
+    build_button.text = "Build / Iterate"
+    build_button.pressed.connect(_submit.bind("build"))
+    actions.add_child(build_button)
+    root.add_child(actions)
+
+    preview_edit = TextEdit.new()
+    preview_edit.custom_minimum_size.y = 130
+    preview_edit.editable = false
+    preview_edit.placeholder_text = "The agent's proposed changes will appear here for review."
+    root.add_child(preview_edit)
+
+    apply_button = Button.new()
+    apply_button.text = "Review and apply file changes"
+    apply_button.disabled = true
+    apply_button.pressed.connect(_confirm_apply)
+    root.add_child(apply_button)
+
+    var note := Label.new()
+    note.text = "Changes are not applied automatically. API credentials stay in this editor's user config."
+    note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    note.add_theme_color_override("font_color", Color(0.68, 0.72, 0.78))
+    root.add_child(note)
+    return root
+
+func _load_config() -> void:
+    var config := ConfigFile.new()
+    if config.load(CONFIG_PATH) != OK:
+        return
+    endpoint_edit.text = str(config.get_value("provider", "endpoint", endpoint_edit.text))
+    model_edit.text = str(config.get_value("provider", "model", model_edit.text))
+    key_edit.text = str(config.get_value("provider", "api_key", ""))
+
+func _save_config() -> void:
+    var endpoint := endpoint_edit.text.strip_edges()
+    if not (endpoint.begins_with("https://") or endpoint.begins_with("http://127.0.0.1") or endpoint.begins_with("http://localhost")):
+        _set_status("Use HTTPS or a localhost endpoint.")
+        return
+    var config := ConfigFile.new()
+    config.set_value("provider", "endpoint", endpoint)
+    config.set_value("provider", "model", model_edit.text.strip_edges())
+    config.set_value("provider", "api_key", key_edit.text)
+    var error := config.save(CONFIG_PATH)
+    _set_status("Connection settings saved locally." if error == OK else "Could not save settings.")
+
+func _submit(mode: String) -> void:
+    if busy:
+        return
+    var task := prompt_edit.text.strip_edges()
+    if task.is_empty():
+        _set_status("Describe what you want the agent to do.")
+        return
+    if endpoint_edit.text.strip_edges().is_empty() or model_edit.text.strip_edges().is_empty():
+        _set_status("Configure an endpoint and model first.")
+        return
+    _save_config()
+    var context := _collect_project_context()
+    var system_prompt := _build_system_prompt(mode)
+    var user_prompt := "USER TASK:\n" + task + "\n\nPROJECT CONTEXT (bounded text snapshot):\n" + context
+    var payload := {
+        "model": model_edit.text.strip_edges(),
+        "temperature": 0.2,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt}
+        ]
+    }
+    var headers := PackedStringArray(["Content-Type: application/json"])
+    if not key_edit.text.is_empty():
+        headers.append("Authorization: Bearer " + key_edit.text)
+    var url := endpoint_edit.text.strip_edges()
+    busy = true
+    apply_button.disabled = true
+    _set_status("Agent is analysing the project...")
+    transcript.append_text("\n\n[b]You[/b]\n" + task.c_escape())
+    var error := http.request(url, headers, HTTPClient.METHOD_POST, JSON.stringify(payload))
+    if error != OK:
+        busy = false
+        _set_status("Could not start request. Check endpoint and network.")
+
+func _build_system_prompt(mode: String) -> String:
+    var mode_instruction := "Create a technical plan only. Return an empty files array." if mode == "plan" else "Implement the task as a cohesive patch. Return complete file contents for every changed or new file."
+    return """You are ReGen AI, a senior game engineering agent embedded in the ReGen editor.
+You work across game design, Godot 4 GDScript/C#, 2D/3D scenes, shaders, gameplay systems, UI, procedural assets, animation resources, architecture and debugging.
+You must inspect the supplied project snapshot and preserve its conventions. Prefer small, coherent, testable steps over giant unreviewable rewrites.
+For 3D models and animation, you may create procedural Godot scenes, meshes, skeleton-ready structures, AnimationPlayer resources and scripts. Do not claim to create binary .glb/.fbx files unless such assets are actually supplied.
+Never claim a project is AAA-ready from generated code alone. Large productions require art direction, licensed assets, performance profiling, QA, iteration and human review.
+Do not request or expose secrets. Never include API keys in generated files. Never generate shell scripts, executable binaries, project.godot changes, editor settings, or files outside the project source folders.
+""" + mode_instruction + """
+Respond with ONLY one valid JSON object using this schema:
+{"summary":"short result","files":[{"path":"scripts/example.gd","content":"complete UTF-8 file content"}],"next_steps":["specific validation or next task"]}
+Rules:
+- Maximum 16 files, maximum 900000 total content characters.
+- Paths must be relative, use forward slashes, and have one of: .gd .tscn .tres .gdshader .gdshaderinc .cs .json .cfg .md .txt
+- Do not use absolute paths, .., .git, .godot, project.godot, or hidden directories.
+- Include complete file contents, not diffs or placeholders.
+- If information is missing, state assumptions in summary and ask a concise question in next_steps.
+- For plan mode, files must be an empty array.
+"""
+
+func _collect_project_context() -> String:
+    var files: Array[String] = []
+    _scan_context("res://", files)
+    files.sort()
+    var output := "PROJECT FILES:\n" + "\n".join(files) + "\n\nSELECTED SOURCE:\n"
+    var used := output.to_utf8_buffer().size()
+    var included := 0
+    for path in files:
+        if included >= MAX_CONTEXT_FILES or used >= MAX_CONTEXT_BYTES:
+            break
+        if not _is_allowed_path(path):
+            continue
+        var file := FileAccess.open(path, FileAccess.READ)
+        if file == null:
+            continue
+        var content := file.get_as_text()
+        if content.length() > 7000:
+            content = content.substr(0, 7000) + "\n[truncated]"
+        var block := "\n--- " + path + " ---\n" + content
+        var bytes := block.to_utf8_buffer().size()
+        if used + bytes > MAX_CONTEXT_BYTES:
+            break
+        output += block
+        used += bytes
+        included += 1
+    return output
+
+func _scan_context(directory: String, output: Array[String]) -> void:
+    if output.size() >= 240:
+        return
+    var dir := DirAccess.open(directory)
+    if dir == null:
+        return
+    dir.list_dir_begin()
+    var entry := dir.get_next()
+    while not entry.is_empty() and output.size() < 240:
+        if entry.begins_with(".") or entry in [".git", ".godot", ".import", ".regen-ai-backups"]:
+            entry = dir.get_next()
+            continue
+        var full_path := directory.path_join(entry)
+        if dir.current_is_dir():
+            _scan_context(full_path, output)
+        elif _is_allowed_path(full_path):
+            output.append(full_path)
+        entry = dir.get_next()
+    dir.list_dir_end()
+
+func _is_allowed_path(path: String) -> bool:
+    if not path.begins_with("res://") or path.contains("..") or path.contains("\\"):
+        return false
+    var relative := path.trim_prefix("res://")
+    if relative.is_empty() or relative.begins_with("."):
+        return false
+    for part in relative.split("/"):
+        if part.begins_with(".") or part in [".git", ".godot"]:
+            return false
+    if relative == "project.godot":
+        return false
+    var extension := "." + relative.get_extension()
+    return extension in ALLOWED_EXTENSIONS
+
+func _on_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+    busy = false
+    if result != HTTPRequest.RESULT_SUCCESS:
+        _set_status("Network request failed. Check endpoint, internet and TLS.")
+        return
+    var response: Variant = JSON.parse_string(body.get_string_from_utf8())
+    if response_code < 200 or response_code >= 300:
+        var message := "Provider returned HTTP " + str(response_code)
+        if response is Dictionary:
+            message += ": " + str(response.get("error", {}).get("message", "request rejected"))
+        _set_status(message)
+        return
+    if not response is Dictionary or not response.has("choices") or response.choices.is_empty():
+        _set_status("Provider response format is not chat-completions compatible.")
+        return
+    var message: Dictionary = response.choices[0].get("message", {})
+    var content := str(message.get("content", "")).strip_edges()
+    var parsed: Variant = JSON.parse_string(content)
+    if not parsed is Dictionary or not parsed.get("files", []) is Array:
+        preview_edit.text = content
+        _set_status("Agent response was not valid patch JSON. Nothing changed.")
+        return
+    pending_summary = str(parsed.get("summary", "Proposed project update"))
+    pending_files.clear()
+    var total_bytes := 0
+    for item in parsed.get("files", []):
+        if not item is Dictionary or not item.get("content", null) is String:
+            pending_files.clear()
+            _set_status("Invalid file entry. Nothing changed.")
+            return
+        var path := str(item.get("path", ""))
+        var file_content := str(item.content)
+        total_bytes += file_content.to_utf8_buffer().size()
+        if not _is_allowed_path("res://" + path) or path.contains("/") and path.split("/").has("..") or total_bytes > MAX_PATCH_BYTES:
+            pending_files.clear()
+            _set_status("Patch contains a forbidden path or exceeds size limits.")
+            return
+        pending_files.append({"path": path, "content": file_content})
+        if pending_files.size() > MAX_PATCH_FILES:
+            pending_files.clear()
+            _set_status("Patch exceeds the 16-file limit.")
+            return
+    var next_steps: Array = parsed.get("next_steps", [])
+    var preview := pending_summary + "\n\nFiles proposed: " + str(pending_files.size())
+    for item in pending_files:
+        preview += "\n• " + item.path + " (" + str(item.content.to_utf8_buffer().size()) + " bytes)"
+    preview += "\n\nNext steps:\n• " + "\n• ".join(PackedStringArray(next_steps).slice(0, 6))
+    preview_edit.text = preview
+    transcript.append_text("\n\n[b]ReGen AI[/b]\n" + pending_summary.c_escape())
+    apply_button.disabled = pending_files.is_empty()
+    _set_status("Plan ready." if pending_files.is_empty() else "Patch ready for review.")
+
+func _confirm_apply() -> void:
+    if pending_files.is_empty():
+        return
+    var dialog := ConfirmationDialog.new()
+    dialog.title = "Apply ReGen AI changes?"
+    var details := "The following project files will be created or replaced:\n"
+    for item in pending_files:
+        var path := "res://" + str(item.path)
+        details += "\n• " + str(item.path) + ("  [REPLACE]" if FileAccess.file_exists(path) else "  [NEW]")
+    details += "\n\nExisting files are backed up under .regen-ai-backups/. Continue?"
+    dialog.dialog_text = details
+    dialog.ok_button_text = "Apply reviewed changes"
+    dialog.confirmed.connect(_apply_pending_files.bind(dialog))
+    add_child(dialog)
+    dialog.popup_centered(Vector2i(560, 420))
+
+func _apply_pending_files(dialog: ConfirmationDialog) -> void:
+    var timestamp := str(Time.get_unix_time_from_system())
+    var applied := 0
+    for item in pending_files:
+        var relative := str(item.path)
+        var destination := "res://" + relative
+        var absolute := ProjectSettings.globalize_path(destination)
+        var parent := absolute.get_base_dir()
+        if DirAccess.make_dir_recursive_absolute(parent) != OK:
+            _set_status("Could not create folder for " + relative)
+            break
+        if FileAccess.file_exists(destination):
+            var backup_path := "res://.regen-ai-backups/" + timestamp + "/" + relative
+            var backup_absolute := ProjectSettings.globalize_path(backup_path)
+            DirAccess.make_dir_recursive_absolute(backup_absolute.get_base_dir())
+            var old_file := FileAccess.open(destination, FileAccess.READ)
+            var backup := FileAccess.open(backup_path, FileAccess.WRITE)
+            if old_file != null and backup != null:
+                backup.store_buffer(old_file.get_buffer(old_file.get_length()))
+                backup.close()
+                old_file.close()
+        var output := FileAccess.open(destination, FileAccess.WRITE)
+        if output == null:
+            _set_status("Could not write " + relative)
+            break
+        output.store_string(str(item.content))
+        output.close()
+        applied += 1
+    dialog.queue_free()
+    if applied > 0:
+        EditorInterface.get_resource_filesystem().scan()
+    _set_status("Applied " + str(applied) + " of " + str(pending_files.size()) + " files.")
+    pending_files.clear()
+    apply_button.disabled = true
+
+func _set_status(message: String) -> void:
+    if is_instance_valid(status_label):
+        status_label.text = message
