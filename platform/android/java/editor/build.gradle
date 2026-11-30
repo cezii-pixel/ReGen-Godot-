@@ -162,6 +162,10 @@ android {
     }
 
     packagingOptions {
+        // Keep the embedded ReGen local inference executable intact inside the APK.
+        jniLibs {
+            keepDebugSymbols += '**/libregen_llama_server.so'
+        }
         // Debug symbols are kept for development within Android Studio.
         if (shouldNotStrip()) {
             jniLibs {
