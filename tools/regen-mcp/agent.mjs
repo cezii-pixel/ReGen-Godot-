@@ -4,6 +4,7 @@ import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { mkdir, readFile, writeFile, readdir, lstat, realpath, open, rename, unlink } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import { runGodotTask } from "./engine-runner.mjs";
+import { validateAssetImport, downloadAssetBytes } from "./asset-import.mjs";
 import { stdin, stdout } from "node:process";
 
 function parseRelativePath(value) {
@@ -111,10 +112,59 @@ async function confirmEngineTask(command) {
   } finally { rl.close(); }
 }
 
+async function confirmAssetImport(command, host, bytes, digest) {
+  if (!stdin.isTTY) return false;
+  const rl = createInterface({ input: stdin, output: stdout });
+  try {
+    console.log("\n3D / MEDIA ASSET IMPORT REQUEST");
+    console.log("Source host: " + host);
+    console.log("Workspace path: " + command.path);
+    console.log("Downloaded bytes: " + bytes);
+    console.log("SHA-256: " + digest);
+    const answer = await rl.question("Type IMPORT to save this asset into the project: ");
+    return answer.trim() === "IMPORT";
+  } finally { rl.close(); }
+}
+
+async function importAsset(command) {
+  const allowedHosts = (process.env.REGEN_ASSET_HOSTS || "").split(",").map(value => value.trim()).filter(Boolean);
+  validateAssetImport({ url: command.url, relativePath: command.path, allowedHosts });
+  const downloaded = await downloadAssetBytes(command.url, allowedHosts);
+  const digest = sha256(downloaded.bytes);
+  if (!await confirmAssetImport(command, downloaded.finalHost, downloaded.bytes.length, digest)) {
+    return { imported: false, message: "Asset import rejected locally." };
+  }
+  const parts = command.path.split("/");
+  let parent = root;
+  for (const part of parts.slice(0, -1)) {
+    parent = path.join(parent, part);
+    try {
+      const stat = await lstat(parent);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error("Asset parent paths must be regular directories.");
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      await mkdir(parent);
+    }
+  }
+  const canonicalParent = await realpath(parent);
+  if (canonicalParent !== root && !canonicalParent.startsWith(root + path.sep)) throw new Error("Asset path escaped the workspace.");
+  const destination = path.join(canonicalParent, parts.at(-1));
+  try {
+    const existing = await lstat(destination);
+    if (existing.isSymbolicLink() || !existing.isFile()) throw new Error("Only regular files may be replaced by asset imports.");
+  } catch (error) { if (error.code !== "ENOENT") throw error; }
+  const temp = path.join(canonicalParent, ".regen-asset-" + randomBytes(10).toString("hex") + ".tmp");
+  const handle = await open(temp, "wx", 0o600);
+  try { await handle.writeFile(downloaded.bytes); await handle.sync(); } finally { await handle.close(); }
+  try { await rename(temp, destination); } catch (error) { await unlink(temp).catch(() => {}); throw error; }
+  return { imported: true, path: command.path, bytes: downloaded.bytes.length, sha256: digest, content_type: downloaded.contentType, source_host: downloaded.finalHost };
+}
+
 async function execute(command) {
   if (command.type === "workspace") {
     return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation", "godot-import", "godot-validate", "godot-smoke-test", "godot-export"], restrictions: ["workspace-scoped", "no-arbitrary-shell", "fixed-godot-operations-only", "local-confirmation-required"] };
   }
+  if (command.type === "asset_import") return await importAsset(command);
   if (command.type === "engine_task") {
     if (!await confirmEngineTask(command)) return { approved: false, message: "Engine task rejected locally." };
     return await runGodotTask({ projectRoot: root, operation: command.operation, preset: command.preset, output: command.output });
