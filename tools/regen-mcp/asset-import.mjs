@@ -1,4 +1,5 @@
 import path from "node:path";
+import { isIP } from "node:net";
 
 const EXTENSIONS = {
   models: new Set([".glb", ".gltf", ".fbx", ".obj", ".mtl"]),
@@ -14,14 +15,16 @@ export function validateAssetImport({ url, relativePath, allowedHosts = [] }) {
     throw new Error("Asset path must be a safe relative workspace path.");
   }
   const parts = relativePath.split("/");
-  if (parts.length < 3 || parts.some(part => !part || part === "." || part === "..") || parts[0] !== "assets" || !EXTENSIONS[parts[1]]) {
+  if (parts.some(part => !part || part === "." || part === "..")) throw new Error("Asset path must be a safe relative workspace path.");
+  if (parts.length < 3 || parts[0] !== "assets" || !EXTENSIONS[parts[1]]) {
     throw new Error("Asset path must be under assets/models, assets/animations, assets/textures, or assets/audio.");
   }
   const extension = path.extname(parts.at(-1)).toLowerCase();
   if (!EXTENSIONS[parts[1]].has(extension)) throw new Error("File extension is not supported for this asset category.");
   let parsed;
+  if (typeof url !== "string" || url.length > 8192) throw new Error("Asset URL is invalid or too long.");
   try { parsed = new URL(url); } catch { throw new Error("Asset URL is invalid."); }
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.hostname === "localhost") {
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || isIP(parsed.hostname) || parsed.hostname === "localhost" || parsed.hostname.endsWith(".localhost") || parsed.hostname.endsWith(".local") || parsed.hostname.endsWith(".internal")) {
     throw new Error("Only public HTTPS asset URLs without embedded credentials are accepted.");
   }
   const host = parsed.hostname.toLowerCase();
