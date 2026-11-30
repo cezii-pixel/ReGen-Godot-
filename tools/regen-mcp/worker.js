@@ -1,5 +1,5 @@
 import { ReGenRelay } from "./relay-do.js";
-const SERVER = { name: "regen-engine-mcp", version: "0.2.0" };
+const SERVER = { name: "regen-engine-mcp", version: "0.3.0" };
 const SUPPORTED_PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const ALLOWED_ORIGINS = new Set(["https://chatgpt.com", "https://chat.openai.com"]);
 const TOOLS = [
