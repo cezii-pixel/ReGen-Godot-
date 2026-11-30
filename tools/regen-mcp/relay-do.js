@@ -59,8 +59,11 @@ export class ReGenRelay {
       const { sessionId, command } = body;
       const session = await this.storage.get("session:" + sessionId);
       if (!session) return json({ error: "No paired device in this MCP session. Pair first." }, 401);
-      if (!command || !["workspace", "list", "read", "write", "engine_task", "asset_import", "project_files", "publish_release", "blender_task"].includes(command.type)) return json({ error: "Unsupported operation." }, 400);
+      if (!command || !["workspace", "list", "read", "write", "engine_task", "asset_import", "project_files", "publish_release", "blender_task", "debug_cycle"].includes(command.type)) return json({ error: "Unsupported operation." }, 400);
       if (["list", "read", "write"].includes(command.type) && !validPath(command.path)) return json({ error: "Invalid workspace-relative path." }, 400);
+      if (command.type === "debug_cycle") {
+        if (Object.keys(command).some(key => key !== "type")) return json({ error: "Debug cycle takes no additional arguments." }, 400);
+      }
       if (command.type === "blender_task") {
         const allowed = ["version", "setup_scene", "import_asset", "animate_turntable", "render_preview", "export_glb"];
         if (!allowed.includes(command.operation)) return json({ error: "Unsupported Blender operation." }, 400);
