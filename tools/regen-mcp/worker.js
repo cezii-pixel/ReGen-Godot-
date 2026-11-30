@@ -66,7 +66,7 @@ const TOOLS = [
   {
     name: "regen_device_write",
     description: "Queue a UTF-8 text file write up to 512 KiB. The paired device agent displays the exact path, byte count and hash, then requires local terminal confirmation.",
-    inputSchema: { type: "object", properties: { path: { type: "string", minLength: 1, maxLength: 512 }, content: { type: "string", maxLength: 700000 } }, required: ["path", "content"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { path: { type: "string", minLength: 1, maxLength: 512 }, content: { type: "string", maxLength: 500000 } }, required: ["path", "content"], additionalProperties: false },
     securitySchemes: [{ type: "noauth" }],
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
   },
@@ -205,7 +205,7 @@ async function handle(request, env) {
     const route = url.pathname.slice("/device".length);
     if (!["/register", "/poll", "/result"].includes(route)) return json({ error: "Not found." }, 404, origin);
     const rawDevice = await request.text();
-    if (rawDevice.length > 800000) return json({ error: "Request too large." }, 413, origin);
+    if (rawDevice.length > 1500000) return json({ error: "Request too large." }, 413, origin);
     const stub = env.RELAY.get(env.RELAY.idFromName("regen-global-relay"));
     return stub.fetch("https://regen-relay" + route, { method: "POST", headers: { "content-type": "application/json" }, body: rawDevice });
   }
@@ -230,7 +230,7 @@ async function handle(request, env) {
   const contentType = (request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
   if (contentType !== "application/json") return json({ error: "Content-Type must be application/json." }, 415, origin);
   const raw = await request.text();
-  if (raw.length > 65536) return json({ error: "Request too large." }, 413, origin);
+  if (raw.length > 1500000) return json({ error: "Request too large." }, 413, origin);
   let body;
   try { body = JSON.parse(raw); } catch { return fail(null, -32700, "Parse error.", 400, origin); }
   if (!body || Array.isArray(body) || typeof body !== "object" || body.jsonrpc !== "2.0" || typeof body.method !== "string") {
