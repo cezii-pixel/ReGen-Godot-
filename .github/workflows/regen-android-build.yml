@@ -120,6 +120,9 @@ jobs:
           print('Android ReGen branding configuration validated.')
           PY
 
+      - name: Install Android Swappy frame pacing library
+        run: python misc/scripts/install_swappy_android.py
+
       - name: Build ReGen Android editor native libraries (arm64-v8a)
         run: scons platform=android arch=arm64 production=yes target=editor generate_android_binaries=yes -j2
 
