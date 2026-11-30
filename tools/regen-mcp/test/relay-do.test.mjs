@@ -1,0 +1,78 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { ReGenRelay } from "../relay-do.js";
+
+class MemoryStorage {
+  constructor() { this.data = new Map(); }
+  async get(key) { return this.data.get(key); }
+  async put(key, value) { this.data.set(key, structuredClone(value)); }
+  async delete(key) { return this.data.delete(key); }
+  async list({ prefix = "" } = {}) {
+    return new Map([...this.data.entries()].filter(([key]) => key.startsWith(prefix)).map(([k, v]) => [k, structuredClone(v)]));
+  }
+}
+function hash(value) { return createHash("sha256").update(value).digest("hex"); }
+async function call(relay, route, body) {
+  const response = await relay.fetch(new Request("https://relay" + route, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+  }));
+  return { status: response.status, body: await response.json() };
+}
+async function setup() {
+  const storage = new MemoryStorage();
+  const relay = new ReGenRelay({ storage });
+  const deviceId = randomUUID();
+  const sessionId = randomUUID();
+  const pairingCode = "a1b2c3d4e5f60718293a4b5c";
+  const token = "local-agent-token-that-is-never-sent-to-the-mcp-client";
+  const registered = await call(relay, "/register", {
+    deviceId, pairingHash: hash(pairingCode), tokenHash: hash(token), label: "test-device"
+  });
+  assert.equal(registered.status, 201);
+  const paired = await call(relay, "/pair", { pairingHash: hash(pairingCode), sessionId });
+  assert.equal(paired.status, 200);
+  return { relay, deviceId, sessionId, token };
+}
+
+test("pairing code is one-time", async () => {
+  const { relay, sessionId } = await setup();
+  const second = await call(relay, "/pair", { pairingHash: hash("a1b2c3d4e5f60718293a4b5c"), sessionId: randomUUID() });
+  assert.equal(second.status, 404);
+});
+
+test("device credentials required for polling", async () => {
+  const { relay, deviceId } = await setup();
+  const response = await call(relay, "/poll", { deviceId, tokenHash: hash("wrong-token") });
+  assert.equal(response.status, 401);
+});
+
+test("workspace jobs are session-bound and delivered only to paired device", async () => {
+  const { relay, deviceId, sessionId, token } = await setup();
+  const queued = await call(relay, "/enqueue", { sessionId, command: { type: "read", path: "project.godot" } });
+  assert.equal(queued.status, 202);
+  const polled = await call(relay, "/poll", { deviceId, tokenHash: hash(token) });
+  assert.equal(polled.status, 200);
+  assert.equal(polled.body.job.command.path, "project.godot");
+  assert.equal(polled.body.job.status, "delivered");
+  const result = await call(relay, "/result", {
+    deviceId, tokenHash: hash(token), jobId: polled.body.job.jobId, result: { content: "config" }
+  });
+  assert.equal(result.status, 200);
+  const status = await call(relay, "/status", { sessionId, jobId: polled.body.job.jobId });
+  assert.equal(status.body.job.status, "completed");
+  assert.equal(status.body.job.result.content, "config");
+});
+
+test("path traversal and unsupported operations are rejected", async () => {
+  const { relay, sessionId } = await setup();
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "read", path: "../secrets" } })).status, 400);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "shell", command: "whoami" } })).status, 400);
+});
+
+test("one MCP session cannot inspect another device job", async () => {
+  const { relay, sessionId } = await setup();
+  const queued = await call(relay, "/enqueue", { sessionId, command: { type: "workspace" } });
+  const other = await call(relay, "/status", { sessionId: randomUUID(), jobId: queued.body.jobId });
+  assert.equal(other.status, 401);
+});

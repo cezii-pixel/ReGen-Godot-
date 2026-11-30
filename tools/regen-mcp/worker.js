@@ -1,4 +1,5 @@
-const SERVER = { name: "regen-engine-mcp", version: "0.2.0" };
+import { ReGenRelay } from "./relay-do.js";
+const SERVER = { name: "regen-engine-mcp", version: "0.3.0" };
 const SUPPORTED_PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const ALLOWED_ORIGINS = new Set(["https://chatgpt.com", "https://chat.openai.com"]);
 const TOOLS = [
@@ -33,6 +34,55 @@ const TOOLS = [
     },
     securitySchemes: [{ type: "noauth" }],
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  },
+  {
+    name: "regen_pair_device",
+    description: "Pair this MCP session with a ReGen agent running on the user's device. The agent displays a one-time pairing code locally.",
+    inputSchema: { type: "object", properties: { pairing_code: { type: "string", pattern: "^[a-f0-9]{24}$" } }, required: ["pairing_code"], additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+  },
+  {
+    name: "regen_device_workspace",
+    description: "Read the name and safe capabilities of the paired local ReGen workspace.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  },
+  {
+    name: "regen_device_list",
+    description: "List files and folders in the paired workspace. Paths are relative to the configured project root.",
+    inputSchema: { type: "object", properties: { path: { type: "string", maxLength: 512 } }, additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  },
+  {
+    name: "regen_device_read",
+    description: "Read a UTF-8 text file up to 1 MiB from the paired workspace.",
+    inputSchema: { type: "object", properties: { path: { type: "string", minLength: 1, maxLength: 512 } }, required: ["path"], additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  },
+  {
+    name: "regen_device_write",
+    description: "Queue a UTF-8 text file write up to 512 KiB. The paired device agent displays the exact path, byte count and hash, then requires local terminal confirmation.",
+    inputSchema: { type: "object", properties: { path: { type: "string", minLength: 1, maxLength: 512 }, content: { type: "string", maxLength: 500000 } }, required: ["path", "content"], additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
+  },
+  {
+    name: "regen_device_job_status",
+    description: "Check whether a queued workspace operation has completed on the paired device.",
+    inputSchema: { type: "object", properties: { job_id: { type: "string", format: "uuid" } }, required: ["job_id"], additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  },
+  {
+    name: "regen_unpair_device",
+    description: "Revoke the device pairing for this MCP session.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
   }
 ];
 
@@ -42,7 +92,7 @@ function responseHeaders(origin) {
     "cache-control": "no-store",
     "access-control-allow-methods": "POST, GET, OPTIONS",
     "access-control-allow-headers": "content-type, accept, mcp-protocol-version, mcp-session-id, last-event-id",
-    "access-control-expose-headers": "MCP-Protocol-Version",
+    "access-control-expose-headers": "MCP-Protocol-Version, mcp-session-id",
     "vary": "Origin"
   };
   if (origin && ALLOWED_ORIGINS.has(origin)) h["access-control-allow-origin"] = origin;
@@ -62,6 +112,18 @@ function fail(id, code, message, status = 200, origin = null, data) {
 function textResult(value) {
   return { content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }] };
 }
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+}
+async function relayCall(env, route, payload) {
+  if (!env.RELAY) throw new Error("Device relay is not configured on the Worker.");
+  const stub = env.RELAY.get(env.RELAY.idFromName("regen-global-relay"));
+  const response = await stub.fetch("https://regen-relay" + route, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Relay request failed.");
+  return data;
+}
 function engineInfo() {
   return {
     name: "ReGen Engine",
@@ -70,7 +132,7 @@ function engineInfo() {
     branch: "master",
     baseline: "Godot 4.8-rc",
     bridge_version: SERVER.version,
-    remote_mode: "read-only-planning",
+    remote_mode: "paired-device-workspace",
     local_editor_connected: false
   };
 }
@@ -83,15 +145,10 @@ function capabilities() {
       "Capability discovery",
       "Text-only project blueprint generation"
     ],
-    not_yet_implemented: [
-      "Create or edit files on a user's device",
-      "Open scenes in a running ReGen editor",
-      "Run or debug a game on a user's device",
-      "Import assets into a local project",
-      "Build APKs from a local editor"
-    ],
-    security_model: "Public read-only endpoint; no filesystem, shell, deployment, or local-device access.",
-    next_component: "An authenticated, paired ReGen Local Bridge with workspace-scoped access and explicit approval for every write or build."
+    implemented: ["MCP Streamable HTTP", "One-time device pairing", "Workspace-scoped list and text reads", "Local terminal confirmation for text writes"],
+    not_yet_implemented: ["ReGen editor automation", "Asset import workflows", "Game execution/debugging", "APK builds through the local editor"],
+    security_model: "Paired device token stored as a hash; MCP session-bound pairing; workspace-scoped file operations; local terminal confirmation for every write; no shell endpoint.",
+    next_component: "Editor automation and build pipelines require separate allowlists and approval gates."
   };
 }
 function blueprint(args) {
@@ -138,10 +195,20 @@ function validOrigin(request) {
   const origin = request.headers.get("Origin");
   return !origin || ALLOWED_ORIGINS.has(origin);
 }
-async function handle(request) {
+async function handle(request, env) {
   const url = new URL(request.url);
   const origin = request.headers.get("Origin");
   if (!validOrigin(request)) return json({ error: "Origin is not allowed." }, 403, null);
+  if (url.pathname.startsWith("/device/")) {
+    if (request.method !== "POST") return json({ error: "POST required." }, 405, origin);
+    if (!env.RELAY) return json({ error: "Device relay is not configured." }, 503, origin);
+    const route = url.pathname.slice("/device".length);
+    if (!["/register", "/poll", "/result"].includes(route)) return json({ error: "Not found." }, 404, origin);
+    const rawDevice = await request.text();
+    if (rawDevice.length > 1500000) return json({ error: "Request too large." }, 413, origin);
+    const stub = env.RELAY.get(env.RELAY.idFromName("regen-global-relay"));
+    return stub.fetch("https://regen-relay" + route, { method: "POST", headers: { "content-type": "application/json" }, body: rawDevice });
+  }
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: {
       ...responseHeaders(origin),
@@ -150,7 +217,7 @@ async function handle(request) {
   }
   if (url.pathname === "/health") {
     if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed." }, 405, origin);
-    return json({ ok: true, server: SERVER, endpoint: "/mcp", mode: "read-only-planning", protocols: SUPPORTED_PROTOCOLS }, 200, origin);
+    return json({ ok: true, server: SERVER, endpoint: "/mcp", mode: "paired-device-workspace", protocols: SUPPORTED_PROTOCOLS }, 200, origin);
   }
   if (url.pathname !== "/mcp") return json({ error: "Not found." }, 404, origin);
   if (request.method === "GET" || request.method === "DELETE") {
@@ -163,7 +230,7 @@ async function handle(request) {
   const contentType = (request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
   if (contentType !== "application/json") return json({ error: "Content-Type must be application/json." }, 415, origin);
   const raw = await request.text();
-  if (raw.length > 65536) return json({ error: "Request too large." }, 413, origin);
+  if (raw.length > 1500000) return json({ error: "Request too large." }, 413, origin);
   let body;
   try { body = JSON.parse(raw); } catch { return fail(null, -32700, "Parse error.", 400, origin); }
   if (!body || Array.isArray(body) || typeof body !== "object" || body.jsonrpc !== "2.0" || typeof body.method !== "string") {
@@ -180,12 +247,13 @@ async function handle(request) {
   if (method === "initialize") {
     const requested = params.protocolVersion;
     const selected = SUPPORTED_PROTOCOLS.includes(requested) ? requested : SUPPORTED_PROTOCOLS[0];
-    return rpc(id, {
+    const sessionId = crypto.randomUUID();
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id, result: {
       protocolVersion: selected,
       capabilities: { tools: { listChanged: false } },
       serverInfo: SERVER,
-      instructions: "ReGen MCP is currently read-only and planning-only. It cannot create or modify files, execute shell commands, control a local editor, or build APKs."
-    }, origin);
+      instructions: "Pair a local ReGen agent with regen_pair_device. Workspace reads and writes are limited to the configured project root. Every write requires confirmation in the local terminal. No shell execution, editor control, or builds are exposed."
+    }}), { status: 200, headers: { ...responseHeaders(origin), "mcp-session-id": sessionId } });
   }
   const protocol = request.headers.get("MCP-Protocol-Version") || "2025-03-26";
   if (!SUPPORTED_PROTOCOLS.includes(protocol)) {
@@ -203,6 +271,32 @@ async function handle(request) {
       if (params.name === "regen_engine_info") return rpc(id, textResult(engineInfo()), origin);
       if (params.name === "regen_capabilities") return rpc(id, textResult(capabilities()), origin);
       if (params.name === "regen_project_blueprint") return rpc(id, textResult(blueprint(args)), origin);
+      const sessionId = request.headers.get("mcp-session-id");
+      if (params.name === "regen_pair_device") {
+        if (!sessionId || !/^[a-f0-9-]{36}$/i.test(sessionId)) throw new Error("MCP session ID missing. Reconnect and retry.");
+        if (!/^[a-f0-9]{24}$/i.test(args.pairing_code || "")) throw new Error("Pairing code must contain 24 hexadecimal characters.");
+        const paired = await relayCall(env, "/pair", { pairingHash: await sha256Hex(args.pairing_code.toLowerCase()), sessionId });
+        return rpc(id, textResult({ paired: true, device: paired.device, scope: "workspace files only" }), origin);
+      }
+      if (["regen_device_workspace", "regen_device_list", "regen_device_read", "regen_device_write"].includes(params.name)) {
+        if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
+        const type = ({ regen_device_workspace: "workspace", regen_device_list: "list", regen_device_read: "read", regen_device_write: "write" })[params.name];
+        const command = { type };
+        if (args.path !== undefined) command.path = args.path;
+        if (args.content !== undefined) command.content = args.content;
+        const queued = await relayCall(env, "/enqueue", { sessionId, command });
+        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, next: "Call regen_device_job_status with this job_id after the local agent processes it." }), origin);
+      }
+      if (params.name === "regen_device_job_status") {
+        if (!sessionId) throw new Error("MCP session is missing.");
+        const result = await relayCall(env, "/status", { sessionId, jobId: args.job_id });
+        return rpc(id, textResult(result.job), origin);
+      }
+      if (params.name === "regen_unpair_device") {
+        if (!sessionId) throw new Error("MCP session is missing.");
+        const result = await relayCall(env, "/unpair", { sessionId });
+        return rpc(id, textResult(result), origin);
+      }
       return fail(id, -32602, "Unknown tool: " + params.name, 200, origin);
     } catch (error) {
       return rpc(id, { ...textResult({ error: error.message }), isError: true }, origin);
@@ -213,8 +307,10 @@ async function handle(request) {
   return fail(id, -32601, "Method not found: " + method, 404, origin);
 }
 export default {
-  async fetch(request) {
-    try { return await handle(request); }
+  async fetch(request, env) {
+    try { return await handle(request, env); }
     catch { return json({ error: "Internal server error." }, 500, request.headers.get("Origin")); }
   }
 };
+
+export { ReGenRelay };

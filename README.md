@@ -65,4 +65,16 @@ See [the ReGen core module](modules/regen_core/README.md), [the master work plan
 
 ## Contributing
 
-Changes should be focused, buildable, and tested on the affected platforms. Keep upstream copyright headers and avoid removing license notices. When adapting upstream code, document the source and intent of substantial changes.
+Contributions are welcome through focused pull requests. Before opening one, read [ReGen contribution guide](docs/REGEN_CONTRIBUTING.md) and the upstream [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, testing, code-style, security, and review requirements.
+
+At minimum:
+
+- Keep changes scoped to one concern and explain the motivation and user-visible impact.
+- Preserve Godot upstream copyright headers, MIT license notices, third-party attributions, and ReGen's downstream identity.
+- Include or update automated tests for behavior changes; do not describe a change as verified unless the relevant checks actually pass.
+- For engine changes, identify the affected platforms and provide build or runtime evidence where practical.
+- For Local Bridge changes, never add secrets, personal access tokens, pairing credentials, or real project data to commits, logs, fixtures, or issue reports. Keep workspace access allowlisted and require explicit approval for writes and builds.
+- Update the relevant documentation and clearly list limitations, migration notes, and known failures.
+- Do not submit generated binaries, caches, editor temporary files, or unrelated formatting churn unless the change specifically requires them.
+
+Pull requests should include a concise summary, implementation details, test commands and results, affected platforms, and screenshots or logs when they materially help reviewers.
