@@ -6,7 +6,7 @@ import { stdin, stdout } from "node:process";
 
 const base = process.env.REGEN_BRIDGE_URL || "http://127.0.0.1:8765";
 const bridgeUrl = new URL(base);
-if (bridgeUrl.protocol !== "http:" || !["127.0.0.1", "localhost", "::1"].includes(bridgeUrl.hostname) || bridgeUrl.username || bridgeUrl.password) {
+if (bridgeUrl.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(bridgeUrl.hostname) || bridgeUrl.username || bridgeUrl.password) {
   console.error("Approval credentials may only be sent to a local loopback bridge URL.");
   process.exit(2);
 }
@@ -15,7 +15,7 @@ const approvalKey = process.env.REGEN_LOCAL_APPROVAL_KEY;
 
 function usage() {
   console.log("Usage: node src/cli.mjs approve-write <workspace-relative-path> <local-file>");
-  console.log("Shows the exact destination and content hash, then asks for local confirmation.");
+  console.log("Shows the exact destination and content hash, asks for local confirmation, then writes once.");
 }
 if (process.argv[2] !== "approve-write" || process.argv.length !== 5) {
   usage();
@@ -45,20 +45,32 @@ if (answer !== "YES") {
   process.exit(1);
 }
 
-const response = await fetch(base + "/v1/approvals", {
+const headers = {
+  authorization: "Bearer " + token,
+  "content-type": "application/json"
+};
+const issueResponse = await fetch(base + "/v1/approvals", {
   method: "POST",
-  headers: {
-    authorization: "Bearer " + token,
-    "x-local-approval-key": approvalKey,
-    "content-type": "application/json"
-  },
+  headers: { ...headers, "x-local-approval-key": approvalKey },
   body: JSON.stringify({ operation: "file.write", path: relativePath, sha256 })
 });
-const result = await response.json();
-if (!response.ok) {
-  console.error(result.error || "Could not issue approval ticket.");
+const issue = await issueResponse.json();
+if (!issueResponse.ok) {
+  console.error(issue.error || "Could not issue approval ticket.");
   process.exit(1);
 }
-console.log("One-time approval ticket:");
-console.log(result.approval_ticket);
-console.log("Ticket is valid only for the matching path and content hash.");
+
+const writeResponse = await fetch(base + "/v1/file?path=" + encodeURIComponent(relativePath), {
+  method: "PUT",
+  headers: { ...headers, "x-regen-approval": issue.approval_ticket, "content-type": "application/octet-stream" },
+  body: data
+});
+const result = await writeResponse.json();
+if (!writeResponse.ok) {
+  console.error(result.error || "The approved write failed.");
+  process.exit(1);
+}
+console.log("Write completed.");
+console.log("Workspace path: " + result.path);
+console.log("Bytes written: " + result.bytes_written);
+console.log("SHA-256: " + result.sha256);
