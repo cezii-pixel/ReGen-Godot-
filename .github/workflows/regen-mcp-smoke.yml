@@ -5,6 +5,10 @@ on:
     paths:
       - "tools/regen-mcp/**"
       - ".github/workflows/regen-mcp-smoke.yml"
+  pull_request:
+    paths:
+      - "tools/regen-mcp/**"
+      - ".github/workflows/regen-mcp-smoke.yml"
   workflow_dispatch:
 
 permissions:
@@ -17,6 +21,14 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Check MCP JavaScript syntax
+        run: |
+          node --check tools/regen-mcp/worker.js
+          node --check tools/regen-mcp/relay-do.js
+          node --check tools/regen-mcp/agent.mjs
+          node --check tools/regen-mcp/engine-runner.mjs
+          node --check tools/regen-mcp/asset-import.mjs
 
       - name: Test fixed Godot runner command safety
         run: node --test tools/regen-mcp/*.test.mjs tools/regen-mcp/test/*.test.mjs
