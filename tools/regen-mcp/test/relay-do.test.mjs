@@ -93,3 +93,15 @@ test("asset imports require safe asset folders, supported extensions, and HTTPS"
   assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "asset_import", url: "https://cdn.example.org/hero.glb", path: "assets/models/../../escape.glb" } })).status, 400);
   assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "asset_import", url: "https://cdn.example.org/hero.obj", path: "assets/animations/hero.obj" } })).status, 400);
 });
+
+test("project file batches enforce count, path, duplicate, and total-size limits", async () => {
+  const { relay, sessionId } = await setup();
+  const valid = await call(relay, "/enqueue", { sessionId, command: { type: "project_files", files: [
+    { path: "scenes/Main.tscn", content: "[gd_scene format=3]" },
+    { path: "scripts/player.gd", content: "extends CharacterBody3D" }
+  ] } });
+  assert.equal(valid.status, 202);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "project_files", files: [{ path: "../escape.gd", content: "x" }] } })).status, 400);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "project_files", files: [{ path: "a.gd", content: "a" }, { path: "a.gd", content: "b" }] } })).status, 400);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "project_files", files: [{ path: "large.gd", content: "x".repeat(500001) }] } })).status, 400);
+});
