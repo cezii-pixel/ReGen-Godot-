@@ -10,4 +10,4 @@ chmod 700 "$DEST"
 echo
 echo "ReGen agent modules installed in: $DEST"
 echo "Run with:"
-echo 'REGEN_WORKSPACE_ROOT="$HOME/ReGenProjects/MyGame" node "'"$DEST"'/agent.mjs"'
+printf 'REGEN_WORKSPACE_ROOT="$HOME/ReGenProjects/MyGame" node "%s/agent.mjs"\n' "$DEST"
