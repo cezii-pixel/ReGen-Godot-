@@ -29,6 +29,8 @@ test("MCP tools/list exposes project, asset, engine, Blender and release operati
   assert.equal(listed.response.status, 200);
   const names = listed.data.result.tools.map(tool => tool.name);
   for (const name of [
+    "regen_pair_device",
+    "regen_device_workspace",
     "regen_device_create_project_files",
     "regen_device_create_game_project",
     "regen_device_asset_import",
