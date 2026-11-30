@@ -15,7 +15,6 @@ var http: HTTPRequest
 var panel_root: Control
 var endpoint_edit: LineEdit
 var model_edit: LineEdit
-var key_edit: LineEdit
 var prompt_edit: TextEdit
 var transcript: RichTextLabel
 var preview_edit: TextEdit
@@ -24,6 +23,10 @@ var apply_button: Button
 var pending_files: Array[Dictionary] = []
 var pending_summary := ""
 var busy := false
+var health_http: HTTPRequest
+var health_timer: Timer
+var health_request_busy := false
+var local_ready := false
 
 func _enter_tree() -> void:
     local_runtime = LocalRuntime.new()
@@ -33,11 +36,23 @@ func _enter_tree() -> void:
     http.timeout = 180.0
     add_child(http)
     http.request_completed.connect(_on_request_completed)
+    health_http = HTTPRequest.new()
+    health_http.timeout = 4.0
+    add_child(health_http)
+    health_http.request_completed.connect(_on_health_completed)
+    health_timer = Timer.new()
+    health_timer.wait_time = 2.0
+    health_timer.timeout.connect(_check_local_health)
+    add_child(health_timer)
     _load_config()
 
 func _exit_tree() -> void:
     if local_runtime != null:
         local_runtime.stop()
+    if is_instance_valid(health_timer):
+        health_timer.stop()
+    if is_instance_valid(health_http):
+        health_http.cancel_request()
     if is_instance_valid(http):
         http.cancel_request()
     if is_instance_valid(panel_root):
@@ -72,13 +87,6 @@ func _build_panel() -> Control:
     model_edit.text = "local-model"
     model_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     credentials.add_child(model_edit)
-    key_edit = LineEdit.new()
-    key_edit.placeholder_text = "Not used in local mode"
-    key_edit.secret = true
-    key_edit.editable = false
-    key_edit.visible = false
-    key_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    credentials.add_child(key_edit)
     root.add_child(credentials)
 
     var save_row := HBoxContainer.new()
@@ -144,15 +152,20 @@ func _load_config() -> void:
     var config := ConfigFile.new()
     if config.load(CONFIG_PATH) != OK:
         return
-    endpoint_edit.text = ReGenLocalRuntime.SERVER_URL
+    endpoint_edit.text = LocalRuntime.SERVER_URL
     model_edit.text = str(config.get_value("provider", "model", model_edit.text))
-    key_edit.text = ""
 
 func _start_local_ai() -> void:
     if not _save_config():
         return
+    local_ready = false
     var result: Dictionary = local_runtime.start()
-    _set_status(str(result.get("message", result.get("error", "Local runtime unavailable."))))
+    if not result.get("ok", false):
+        _set_status(str(result.get("error", "Local runtime unavailable.")))
+        return
+    _set_status("Starting local model. Waiting for readiness...")
+    _check_local_health()
+    health_timer.start()
 
 
 func _save_config() -> bool:
@@ -167,6 +180,26 @@ func _save_config() -> bool:
     _set_status("Connection settings saved locally." if error == OK else "Could not save settings.")
     return error == OK
 
+func _check_local_health() -> void:
+    if local_ready or health_request_busy or not is_instance_valid(health_http):
+        return
+    health_request_busy = true
+    var error := health_http.request("http://127.0.0.1:8080/health")
+    if error != OK:
+        health_request_busy = false
+
+
+func _on_health_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+    health_request_busy = false
+    if result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 300:
+        local_ready = true
+        if is_instance_valid(health_timer):
+            health_timer.stop()
+        _set_status("Local model ready. Offline inference enabled.")
+    else:
+        _set_status("Loading local model...")
+
+
 func _submit(mode: String) -> void:
     if busy:
         return
@@ -177,9 +210,9 @@ func _submit(mode: String) -> void:
     if model_edit.text.strip_edges().is_empty():
         _set_status("Local model profile is missing.")
         return
-    var runtime_result := local_runtime.start()
-    if not runtime_result.get("ok", false):
-        _set_status(str(runtime_result.get("error", "Local runtime unavailable.")))
+    if not local_ready:
+        _start_local_ai()
+        _set_status("Local model is starting. Wait until status reports Ready, then submit again.")
         return
     if not _save_config():
         return
@@ -203,7 +236,7 @@ func _submit(mode: String) -> void:
     var error := http.request(url, headers, HTTPClient.METHOD_POST, JSON.stringify(payload))
     if error != OK:
         busy = false
-        _set_status("Could not start request. Check endpoint and network.")
+        _set_status("Could not reach the local model runtime. Check that it is running.")
 
 func _build_system_prompt(mode: String) -> String:
     var mode_instruction := "Create a technical plan only. Return an empty files array." if mode == "plan" else "Implement the task as a cohesive patch. Return complete file contents for every changed or new file."
