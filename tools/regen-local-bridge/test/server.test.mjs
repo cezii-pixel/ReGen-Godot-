@@ -110,7 +110,7 @@ test("rejects symlinks and refuses non-loopback bind addresses", async (t) => {
   const bridge = createBridgeServer({ workspaceRoot: root, accessToken: token, approvalKey, port: 0 });
   assert.throws(() => createBridgeServer({
     workspaceRoot: root, accessToken: token, approvalKey, host: "0.0.0.0", port: 0
-  })), /loopback only/i);
+  }), /loopback only/i);
   const address = await bridge.listen();
   t.after(() => bridge.close());
   const response = await fetch("http://127.0.0.1:" + address.port + "/v1/file?path=escape.txt", {
