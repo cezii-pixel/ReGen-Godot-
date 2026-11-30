@@ -8,6 +8,7 @@ const MAX_PATCH_FILES := 16
 const MAX_PATCH_BYTES := 900000
 const ALLOWED_EXTENSIONS := [".gd", ".tscn", ".tres", ".gdshader", ".gdshaderinc", ".cs", ".json", ".cfg", ".md", ".txt"]
 
+var local_runtime: ReGenLocalRuntime
 var http: HTTPRequest
 var panel_root: Control
 var endpoint_edit: LineEdit
@@ -23,6 +24,7 @@ var pending_summary := ""
 var busy := false
 
 func _enter_tree() -> void:
+    local_runtime = ReGenLocalRuntime.new()
     panel_root = _build_panel()
     add_control_to_bottom_panel(panel_root, "ReGen AI")
     http = HTTPRequest.new()
@@ -53,8 +55,9 @@ func _build_panel() -> Control:
 
     var endpoint_row := HBoxContainer.new()
     endpoint_edit = LineEdit.new()
-    endpoint_edit.placeholder_text = "OpenAI-compatible endpoint"
-    endpoint_edit.text = "https://api.openai.com/v1/chat/completions"
+    endpoint_edit.placeholder_text = "Local inference endpoint"
+    endpoint_edit.text = ReGenLocalRuntime.SERVER_URL
+    endpoint_edit.editable = false
     endpoint_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     endpoint_row.add_child(endpoint_edit)
     root.add_child(endpoint_row)
@@ -62,19 +65,21 @@ func _build_panel() -> Control:
     var credentials := HBoxContainer.new()
     model_edit = LineEdit.new()
     model_edit.placeholder_text = "Model ID"
-    model_edit.text = "gpt-4.1"
+    model_edit.text = "local-model"
     model_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     credentials.add_child(model_edit)
     key_edit = LineEdit.new()
-    key_edit.placeholder_text = "API key (stored locally)"
+    key_edit.placeholder_text = "Not used in local mode"
     key_edit.secret = true
+    key_edit.editable = false
+    key_edit.visible = false
     key_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     credentials.add_child(key_edit)
     root.add_child(credentials)
 
     var save_row := HBoxContainer.new()
     var save_button := Button.new()
-    save_button.text = "Save connection"
+    save_button.text = "Start local AI"
     save_button.pressed.connect(_save_config)
     save_row.add_child(save_button)
     status_label = Label.new()
@@ -125,7 +130,7 @@ func _build_panel() -> Control:
     root.add_child(apply_button)
 
     var note := Label.new()
-    note.text = "Changes are not applied automatically. API credentials stay in this editor's user config."
+    note.text = "Offline-first: prompts and project files stay on this device. No API key or remote fallback."
     note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     note.add_theme_color_override("font_color", Color(0.68, 0.72, 0.78))
     root.add_child(note)
@@ -135,19 +140,18 @@ func _load_config() -> void:
     var config := ConfigFile.new()
     if config.load(CONFIG_PATH) != OK:
         return
-    endpoint_edit.text = str(config.get_value("provider", "endpoint", endpoint_edit.text))
+    endpoint_edit.text = ReGenLocalRuntime.SERVER_URL
     model_edit.text = str(config.get_value("provider", "model", model_edit.text))
-    key_edit.text = str(config.get_value("provider", "api_key", ""))
+    key_edit.text = ""
 
 func _save_config() -> bool:
     var endpoint := endpoint_edit.text.strip_edges()
-    if not (endpoint.begins_with("https://") or endpoint.begins_with("http://127.0.0.1") or endpoint.begins_with("http://localhost")):
-        _set_status("Use HTTPS or a localhost endpoint.")
+    if endpoint != ReGenLocalRuntime.SERVER_URL:
+        _set_status("ReGen AI only accepts its local loopback runtime.")
         return false
     var config := ConfigFile.new()
     config.set_value("provider", "endpoint", endpoint)
     config.set_value("provider", "model", model_edit.text.strip_edges())
-    config.set_value("provider", "api_key", key_edit.text)
     var error := config.save(CONFIG_PATH)
     _set_status("Connection settings saved locally." if error == OK else "Could not save settings.")
     return error == OK
@@ -159,8 +163,12 @@ func _submit(mode: String) -> void:
     if task.is_empty():
         _set_status("Describe what you want the agent to do.")
         return
-    if endpoint_edit.text.strip_edges().is_empty() or model_edit.text.strip_edges().is_empty():
-        _set_status("Configure an endpoint and model first.")
+    if model_edit.text.strip_edges().is_empty():
+        _set_status("Local model profile is missing.")
+        return
+    var runtime_result := local_runtime.start()
+    if not runtime_result.get("ok", false):
+        _set_status(str(runtime_result.get("error", "Local runtime unavailable.")))
         return
     if not _save_config():
         return
@@ -176,12 +184,10 @@ func _submit(mode: String) -> void:
         ]
     }
     var headers := PackedStringArray(["Content-Type: application/json"])
-    if not key_edit.text.is_empty():
-        headers.append("Authorization: Bearer " + key_edit.text)
     var url := endpoint_edit.text.strip_edges()
     busy = true
     apply_button.disabled = true
-    _set_status("Agent is analysing the project...")
+    _set_status("Local AI is analysing the project...")
     transcript.append_text("\n\n[b]You[/b]\n" + task.c_escape())
     var error := http.request(url, headers, HTTPClient.METHOD_POST, JSON.stringify(payload))
     if error != OK:
