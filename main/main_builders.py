@@ -23,11 +23,10 @@ def make_splash_editor(target, source, env):
 
     with methods.generated_wrapper(str(target[0])) as file:
         # Match the ReGen splash background to avoid a visible color jump.
-        # 
         file.write(f"""\
 #include "core/math/color.h"
 
-static const Color boot_splash_editor_bg_color = Color(0.0353, 0.0431, 0.0588);
+static const Color boot_splash_editor_bg_color = Color(0.0314, 0.0392, 0.0549);
 inline constexpr const unsigned char boot_splash_editor_png[] = {{
 	{methods.format_buffer(buffer, 1)}
 }};
