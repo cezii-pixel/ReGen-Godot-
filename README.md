@@ -44,7 +44,11 @@ ReGen is an independent downstream project and is not the official Godot Engine 
 - Linux desktop launcher identity: updated.
 - Full editor icon/theme replacement: in progress.
 - ReGen splash screen and complete platform branding: pending.
-- ReGen-specific engine subsystem changes: staged for subsequent milestones.
+- First built-in ReGen module (`modules/regen_core`): integrated as a read-only runtime identity API.
+- Linux editor build and runtime smoke-test workflow: added; awaiting its first successful run.
+- ReGen-specific runtime architecture, renderer, and subsystem changes: planned as incremental milestones.
+
+See [the ReGen core module](modules/regen_core/README.md), [the master work plan](docs/MASTER_WORK_PLAN.md), and [the branding checklist](BRANDING.md) for implementation scope and verification status.
 
 ## Contributing
 
