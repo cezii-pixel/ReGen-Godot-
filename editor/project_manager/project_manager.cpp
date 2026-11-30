@@ -1660,7 +1660,14 @@ ProjectManager::ProjectManager() {
 			welcome_header->add_theme_constant_override("separation", 3 * EDSCALE);
 			local_projects_vb->add_child(welcome_header);
 
-			Label *welcome_title = memnew(Label(TTRC("Welcome to ReGen")));
+			TextureRect *welcome_logo = memnew(TextureRect);
+			welcome_logo->set_texture(get_editor_theme_icon(SNAME("Logo")));
+			welcome_logo->set_custom_minimum_size(Size2(210, 64) * EDSCALE);
+			welcome_logo->set_stretch_mode(TextureRect::STRETCH_KEEP_ASPECT_CENTERED);
+			welcome_logo->set_expand_mode(TextureRect::EXPAND_FIT_WIDTH_PROPORTIONAL);
+			welcome_header->add_child(welcome_logo);
+
+			Label *welcome_title = memnew(Label(TTRC("Create. Iterate. Ship.")));
 			welcome_title->add_theme_font_override(SceneStringName(font), theme->get_font(SNAME("bold"), EditorStringName(EditorFonts)));
 			welcome_title->add_theme_font_size_override(SNAME("font_size"), 22 * EDSCALE);
 			welcome_header->add_child(welcome_title);
