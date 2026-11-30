@@ -121,15 +121,18 @@ jobs:
           print('Android ReGen branding configuration validated.')
           PY
 
-      - name: Build ReGen Android editor APK (arm64-v8a)
-        run: |
-          scons platform=android arch=arm64 production=yes target=editor generate_android_binaries=yes -j2
+      - name: Build ReGen Android editor native libraries (arm64-v8a)
+        run: scons platform=android arch=arm64 production=yes target=editor generate_android_binaries=yes -j2
+
+      - name: Package ReGen Android editor APK
+        working-directory: platform/android/java
+        run: ./gradlew --no-daemon generateGodotEditor
 
       - name: Verify editor APK
         shell: bash
         run: |
           set -euo pipefail
-          apk="$(find bin/android_editor_builds -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          apk="$(find bin/android_editor_builds -maxdepth 1 -type f -name '*-debug.apk' -print -quit)"
           if [ -z "$apk" ]; then
             echo "No Android editor APK was generated." >&2
             find bin/android_editor_builds -maxdepth 2 -type f -print || true
@@ -137,7 +140,7 @@ jobs:
           fi
           "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose "$apk"
           package="$("$ANDROID_HOME/build-tools/36.1.0/apkanalyzer" manifest application-id "$apk")"
-          if [ "$package" != "com.regen.engine.editor" ]; then
+          if [ "$package" != "com.regen.engine.editor.debug" ]; then
             echo "Unexpected Android package ID: $package" >&2
             exit 1
           fi
@@ -148,8 +151,12 @@ jobs:
       - name: Build ReGen Android debug export template (arm64-v8a)
         run: scons platform=android target=template_debug arch=arm64 generate_android_binaries=yes -j2
 
-      - name: Build ReGen Android release export template (arm64-v8a)
+      - name: Build ReGen Android release export template native libraries (arm64-v8a)
         run: scons platform=android target=template_release arch=arm64 generate_android_binaries=yes -j2
+
+      - name: Package ReGen Android export templates
+        working-directory: platform/android/java
+        run: ./gradlew --no-daemon generateGodotTemplates
 
       - name: Verify Android export templates
         run: |
