@@ -1,4 +1,5 @@
 import { ReGenRelay } from "./relay-do.js";
+import { createGameTemplate } from "./game-template.mjs";
 const SERVER = { name: "regen-engine-mcp", version: "0.4.0" };
 const SUPPORTED_PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const ALLOWED_ORIGINS = new Set(["https://chatgpt.com", "https://chat.openai.com"]);
@@ -76,6 +77,13 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { tag: { type: "string", minLength: 1, maxLength: 80 }, title: { type: "string", minLength: 1, maxLength: 120 }, notes: { type: "string", maxLength: 5000 }, artifact_path: { type: "string", minLength: 1, maxLength: 240 } }, required: ["tag", "title", "artifact_path"], additionalProperties: false },
     securitySchemes: [{ type: "noauth" }],
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
+  },
+  {
+    name: "regen_device_create_game_project",
+    description: "Generate a minimal Godot 4 starter project with project.godot, a runnable 2D or 3D main scene, a GDScript controller/demo, and a README. Creates four new files in the paired workspace and requires local CREATE confirmation. Use an empty project folder because existing files are never overwritten.",
+    inputSchema: { type: "object", properties: { title: { type: "string", minLength: 1, maxLength: 80 }, perspective: { type: "string", enum: ["2d", "3d"] }, platform: { type: "string", enum: ["desktop", "android", "ios", "web", "desktop-and-mobile"] } }, required: ["title", "perspective"], additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
   },
   {
     name: "regen_device_create_project_files",
@@ -327,6 +335,12 @@ async function handle(request, env) {
         const command = { type: "publish_release", tag: args.tag, title: args.title, notes: args.notes || "", artifact_path: args.artifact_path };
         const queued = await relayCall(env, "/enqueue", { sessionId, command });
         return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "The device checks its local GitHub token and build artifact, then requires PUBLISH confirmation. The token is never sent to this MCP server.", next: "Call regen_device_job_status after the local agent finishes publishing." }), origin);
+      }
+      if (params.name === "regen_device_create_game_project") {
+        if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
+        const files = createGameTemplate({ title: args.title, perspective: args.perspective, platform: args.platform || "desktop" });
+        const queued = await relayCall(env, "/enqueue", { sessionId, command: { type: "project_files", files } });
+        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, template: { title: args.title, perspective: args.perspective, platform: args.platform || "desktop", files: files.map(file => file.path) }, local_confirmation: "The paired device lists four new files and requires CREATE confirmation. Existing files are never overwritten.", next: "After creation, call regen_device_engine_task with operation=validate, then smoke_test." }), origin);
       }
       if (params.name === "regen_device_create_project_files") {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
