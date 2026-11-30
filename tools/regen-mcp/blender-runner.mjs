@@ -80,6 +80,20 @@ export function buildBlenderPlan({ operation, projectRoot, assetPath, outputPath
   return { args: ["--background", "--python-expr", script], script, outputPath: outputPath ? path.resolve(projectRoot, outputPath) : null };
 }
 
+async function prepareSceneState(projectRoot) {
+  const root = await realpath(projectRoot);
+  const stateDir = path.join(root, ".regen");
+  try {
+    const stat = await lstat(stateDir);
+    if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error("Blender state directory must be a regular directory.");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    await mkdir(stateDir, { mode: 0o700 });
+  }
+  const canonical = await realpath(stateDir);
+  if (!canonical.startsWith(root + path.sep)) throw new Error("Blender state directory escaped project root.");
+}
+
 async function prepareOutput(projectRoot, outputPath) {
   const root = await realpath(projectRoot);
   const relative = path.relative(root, outputPath);
@@ -105,6 +119,7 @@ async function prepareOutput(projectRoot, outputPath) {
 
 export async function runBlenderTask({ projectRoot, operation, assetPath, outputPath, frames = 120, binary = process.env.REGEN_BLENDER_BIN || "blender", timeoutMs = MAX_TIMEOUT }) {
   const plan = buildBlenderPlan({ operation, projectRoot, assetPath, outputPath, frames });
+  if (operation !== "version") await prepareSceneState(projectRoot);
   if (plan.outputPath) await prepareOutput(projectRoot, plan.outputPath);
   if (operation === "import_asset") {
     const p = path.resolve(projectRoot, assetPath);
