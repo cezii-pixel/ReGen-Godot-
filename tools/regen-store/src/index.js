@@ -38,7 +38,7 @@ const publicAsset = (row, origin) => ({
 });
 async function route(request, env) {
   const url = new URL(request.url);
-  const path = url.pathname.replace(/\\/+$/, "") || "/";
+  const path = url.pathname.replace(/\/+$/, "") || "/";
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
   if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed" }, 405);
 
@@ -92,8 +92,11 @@ async function route(request, env) {
     }
     if (type === "1") conditions.push("a.asset_type = 'template'");
     if (type === "0") conditions.push("a.asset_type != 'template'");
-    const licenses = url.searchParams.getAll("licenses");
-    for (const license of licenses.slice(0, 12)) { conditions.push("a.license_type = ?"); params.push(license); }
+    const licenses = url.searchParams.getAll("licenses").slice(0, 12);
+    if (licenses.length) {
+      conditions.push("a.license_type IN (" + licenses.map(() => "?").join(",") + ")");
+      params.push(...licenses);
+    }
     const where = conditions.join(" AND ");
     const countRow = await env.DB.prepare("SELECT COUNT(*) AS count FROM assets a WHERE " + where).bind(...params).first();
     const rows = await env.DB.prepare(
