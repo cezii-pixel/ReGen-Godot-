@@ -298,10 +298,22 @@ console.log("ReGen Agent connected to relay: " + relay);
 console.log("Workspace: " + root);
 console.log("Arbitrary shell commands are disabled. Fixed Godot tasks require local RUN confirmation.");
 console.log("Set REGEN_GODOT_BIN and REGEN_BLENDER_BIN if the editor executables are not available in PATH.");
+let pairingWaitLogged = false;
 while (true) {
   try {
-    const { job } = await api("/device/poll", { deviceId: device.deviceId, tokenHash: sha256(device.token) });
-    if (!job) { await sleep(1800); continue; }
+    const poll = await api("/device/poll", { deviceId: device.deviceId, tokenHash: sha256(device.token) });
+    if (!poll.job) {
+      if (poll.pairingPending && !pairingWaitLogged) {
+        console.log("Waiting for MCP pairing. Keep this Termux session running.");
+        pairingWaitLogged = true;
+      } else if (!poll.pairingPending) {
+        pairingWaitLogged = false;
+      }
+      await sleep(1800);
+      continue;
+    }
+    pairingWaitLogged = false;
+    const { job } = poll;
     try {
       const result = await execute(job.command);
       await api("/device/result", { deviceId: device.deviceId, tokenHash: sha256(device.token), jobId: job.jobId, result });
