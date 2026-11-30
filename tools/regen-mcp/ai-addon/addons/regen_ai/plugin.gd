@@ -176,6 +176,9 @@ func _open_model_picker() -> void:
 
 
 func _on_model_selected(path: String) -> void:
+    if local_runtime.is_running():
+        local_runtime.stop()
+        local_ready = false
     if not model_manager.install_from_file(path):
         _set_status("A model installation is already running.")
         return
