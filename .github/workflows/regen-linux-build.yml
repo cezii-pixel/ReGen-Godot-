@@ -13,6 +13,10 @@ on:
       - "platform/x11/**"
       - "platform/wayland/**"
       - "version.py"
+      - "misc/logo/**"
+      - "misc/dist/linux/**"
+      - "editor/icons/**"
+      - "BRANDING.md"
       - ".github/workflows/regen-linux-build.yml"
   pull_request:
     paths:
@@ -46,6 +50,24 @@ jobs:
         with:
           lfs: true
           fetch-depth: 1
+
+      - name: Validate ReGen SVG branding assets
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          assets = [
+              Path('misc/logo/regen-mark.svg'),
+              Path('misc/logo/logo.svg'),
+              Path('misc/logo/logo_outlined.svg'),
+              Path('misc/dist/linux/regen.svg'),
+              Path('editor/icons/Godot.svg'),
+          ]
+          for asset in assets:
+              ET.parse(asset)
+              print(f'SVG valid: {asset}')
+          PY
 
       - name: Install system dependencies
         run: |
