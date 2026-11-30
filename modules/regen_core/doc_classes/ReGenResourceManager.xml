@@ -6,6 +6,8 @@
     <description>
         ReGenResourceManager retains references to loaded resources and reuses them for repeated requests through the same path. The cache is protected against concurrent map access. Calls to load_resource should still be made from a thread context supported by the underlying resource loader and resource type. Actual resource decoding and loading are delegated to Godot's ResourceLoader. A resource already returned to a caller remains alive while that caller retains its Ref, even after the cache entry is removed.
     </description>
+    <tutorials>
+    </tutorials>
     <methods>
         <method name="load_resource">
             <return type="Resource" />
