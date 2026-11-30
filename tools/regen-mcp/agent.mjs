@@ -3,6 +3,7 @@ import os from "node:os";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { mkdir, readFile, writeFile, readdir, lstat, realpath, open, rename, unlink } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
+import { runGodotTask } from "./engine-runner.mjs";
 import { stdin, stdout } from "node:process";
 
 function parseRelativePath(value) {
@@ -96,7 +97,7 @@ async function confirmWrite(job) {
   } finally { rl.close(); }
 }
 
-async function execute(command) {
+async function confirmEngineTask(command) {\n  if (!stdin.isTTY) return false;\n  const rl = createInterface({ input: stdin, output: stdout });\n  try {\n    console.log("\\nGODOT ENGINE TASK REQUEST");\n    console.log("Project: " + path.basename(root));\n    console.log("Operation: " + command.operation);\n    if (command.preset) console.log("Export preset: " + command.preset);\n    if (command.output) console.log("Output: " + command.output);\n    const answer = await rl.question("Type RUN to execute this fixed Godot operation: ");\n    return answer.trim() === "RUN";\n  } finally { rl.close(); }\n}\n\nasync function execute(command) {
   if (command.type === "workspace") {
     return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation"], restrictions: ["workspace-scoped", "no-shell", "no-editor-control", "no-build"] };
   }
@@ -138,7 +139,7 @@ async function execute(command) {
 const device = await loadOrPair();
 console.log("ReGen Agent connected to relay: " + relay);
 console.log("Workspace: " + root);
-console.log("No shell execution, editor control, or build commands are available.");
+console.log("Arbitrary shell commands are disabled. Fixed Godot tasks require local RUN confirmation.");\nconsole.log("Set REGEN_GODOT_BIN if the Godot editor executable is not available as `godot` in PATH.");
 while (true) {
   try {
     const { job } = await api("/device/poll", { deviceId: device.deviceId, tokenHash: sha256(device.token) });
