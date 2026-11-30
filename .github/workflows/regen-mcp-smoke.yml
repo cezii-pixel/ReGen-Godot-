@@ -30,7 +30,8 @@ jobs:
           node --check tools/regen-mcp/engine-runner.mjs
           node --check tools/regen-mcp/asset-import.mjs
           node --check tools/regen-mcp/project-writer.mjs
-          node --check tools/regen-mcp/github-release.mjs\n          node --check tools/regen-mcp/blender-runner.mjs
+          node --check tools/regen-mcp/github-release.mjs
+          node --check tools/regen-mcp/blender-runner.mjs
 
       - name: Test fixed Godot runner command safety
         run: node --test tools/regen-mcp/*.test.mjs tools/regen-mcp/test/*.test.mjs
