@@ -68,3 +68,53 @@ test("write requires exact, one-time local approval", async (t) => {
   });
   assert.equal(replay.status, 403);
 });
+
+test("requires the separate approval credential and rejects binary payloads", async (t) => {
+  const { base, auth, root } = await setup(t);
+  const bytes = Buffer.from([0, 1, 2, 3]);
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  const denied = await fetch(base + "/v1/approvals", {
+    method: "POST",
+    headers: { ...auth, "x-local-approval-key": "wrong-key", "content-type": "application/json" },
+    body: JSON.stringify({ operation: "file.write", path: "project.godot", sha256: digest })
+  });
+  assert.equal(denied.status, 403);
+
+  const approved = await fetch(base + "/v1/approvals", {
+    method: "POST",
+    headers: { ...auth, "x-local-approval-key": approvalKey, "content-type": "application/json" },
+    body: JSON.stringify({ operation: "file.write", path: "project.godot", sha256: digest })
+  });
+  assert.equal(approved.status, 201);
+  const { approval_ticket: ticket } = await approved.json();
+  const binary = await fetch(base + "/v1/file?path=project.godot", {
+    method: "PUT",
+    headers: { ...auth, "x-regen-approval": ticket, "content-type": "application/octet-stream" },
+    body: bytes
+  });
+  assert.equal(binary.status, 415);
+  assert.equal(await readFile(path.join(root, "project.godot"), "utf8"), "config_version=5\\n");
+});
+
+test("rejects symlinks and refuses non-loopback bind addresses", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "regen-bridge-symlink-"));
+  const outside = path.join(os.tmpdir(), "regen-bridge-outside-" + process.pid);
+  await writeFile(outside, "outside");
+  const linkPath = path.join(root, "escape.txt");
+  const { symlink } = await import("node:fs/promises");
+  await symlink(outside, linkPath);
+  t.after(async () => {
+    await rm(root, { recursive: true, force: true });
+    await rm(outside, { force: true });
+  });
+  const bridge = createBridgeServer({ workspaceRoot: root, accessToken: token, approvalKey, port: 0 });
+  await assert.rejects(() => Promise.resolve(createBridgeServer({
+    workspaceRoot: root, accessToken: token, approvalKey, host: "0.0.0.0", port: 0
+  })), /loopback only/i);
+  const address = await bridge.listen();
+  t.after(() => bridge.close());
+  const response = await fetch("http://127.0.0.1:" + address.port + "/v1/file?path=escape.txt", {
+    headers: { authorization: "Bearer " + token }
+  });
+  assert.equal(response.status, 400);
+});
