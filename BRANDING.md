@@ -13,8 +13,10 @@ This repository is a downstream fork of Godot Engine. Keep upstream copyright he
 - [x] Version metadata and engine display name.
 - [x] Repository README identity and upstream disclosure.
 - [x] Linux desktop entry display name and launcher command.
-- [x] Replace the editor's Godot mark asset with the ReGen mark.\n- [ ] Complete application icon and platform packaging references.
-- [x] Replace the shared engine logo artwork used by the repository.\n- [ ] Verify startup splash and editor welcome screens in a built editor.
+- [x] Replace the editor's Godot mark asset with the ReGen mark.
+- [ ] Complete application icon and platform packaging references.
+- [x] Replace the shared engine logo artwork used by the repository.
+- [ ] Verify startup splash and editor welcome screens in a built editor.
 - [ ] Update Android launcher icon, app label, and export-template branding.
 - [ ] Build and visually verify editor on desktop and Android.
 
