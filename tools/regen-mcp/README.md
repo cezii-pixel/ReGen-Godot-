@@ -4,8 +4,8 @@ Initial remote MCP endpoint for ReGen Engine.
 
 ## Deployed endpoint
 
-- MCP URL: `https://regen-engine.regen-engine.workers.dev/mcp`
-- Health URL: `https://regen-engine.regen-engine.workers.dev/health`
+- MCP URL: `https://regen-engine-mcp.regen-engine.workers.dev/mcp`
+- Health URL: `https://regen-engine-mcp.regen-engine.workers.dev/health`
 - Cloudflare Worker: `regen-engine-mcp`
 - Transport: stateless JSON-RPC over HTTP POST
 - Current mode: read-only metadata and project planning
