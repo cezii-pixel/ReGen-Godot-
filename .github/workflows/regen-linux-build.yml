@@ -104,7 +104,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install SCons
-        run: python -m pip install scons
+        run: python -m pip install scons zstandard
 
       - name: Build ReGen editor
         run: scons platform=linuxbsd target=editor -j2
