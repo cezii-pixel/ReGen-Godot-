@@ -193,7 +193,7 @@ function capabilities() {
       "Workspace-scoped file list and UTF-8 reads",
       "Locally confirmed text writes, reviewed multi-file project scaffolding, and generated 2D/3D Godot starter projects",
       "Allowlisted HTTPS 3D model, animation, texture, and audio asset imports with local approval",
-      "Allowlisted Godot CLI version, import, editor validation, headless smoke test, and debug/release export tasks",
+      "Allowlisted Godot CLI version, import, editor validation, headless smoke test, debug/release export, and structured validate/smoke diagnostics",
       "Fixed Blender scene setup, GLB/GLTF/FBX/OBJ import, turntable keyframe animation, PNG rendering, and GLB export",
       "Local terminal confirmation for every engine task",
       "Locally approved GitHub Release publishing with device-only credentials",
@@ -203,7 +203,7 @@ function capabilities() {
       "Godot Editor GUI automation and live scene manipulation",
       "AI mesh generation from text or images inside the engine; Blender is an optional external DCC executable and requires local installation",
       "Automated game UI interaction, visual playtesting, and in-engine screenshot capture",
-      "Automated crash triage and source patch/retest loop",
+      "Autonomous source patching without local review; the assistant can inspect diagnostics and request separately approved file edits and retests",
       "App-store and Steam distribution, package signing, and store metadata"
     ],
     requirements: ["A paired device with Node.js 20+", "Godot editor executable available as godot or REGEN_GODOT_BIN", "Installed export templates and configured export_presets.cfg for builds"],
