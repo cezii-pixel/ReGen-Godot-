@@ -63,6 +63,14 @@ func _start_android(model_path: String, context_size: int, port: int) -> Diction
 		return {"ok": false, "error": result.trim_prefix("ERROR:")}
 	return {"ok": true, "message": "Android local model process started. Waiting for readiness.", "pid": result.trim_prefix("OK:").to_int()}
 
+func is_running() -> bool:
+	if OS.get_name() == "Android":
+		var runtime_class = JavaClassWrapper.wrap("org.godotengine.editor.ReGenAIProcess")
+		var running := bool(runtime_class.isRunning())
+		JavaClassWrapper.get_exception()
+		return running
+	return process_id > 0 and OS.is_process_running(process_id)
+
 func stop() -> void:
 	if OS.get_name() == "Android":
 		var runtime_class = JavaClassWrapper.wrap("org.godotengine.editor.ReGenAIProcess")
