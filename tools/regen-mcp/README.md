@@ -2,6 +2,16 @@
 
 Cloudflare Worker endpoint for ReGen Engine. The remote service is currently a public, read-only planning bridge.
 
+## ChatGPT connection settings
+
+Use these exact values when adding the custom MCP server:
+
+- Name: `ReGen Engine`
+- Server URL: `https://regen-engine-mcp.regen-engine.workers.dev/mcp`
+- Authentication: **No authentication**
+- Do not select OAuth and do not enter OAuth client credentials. This Worker does not implement OAuth.
+- If the UI insists on OAuth discovery, switch Authentication to **No authentication** before saving.
+
 ## Endpoint
 
 - MCP URL: https://regen-engine-mcp.regen-engine.workers.dev/mcp
@@ -16,6 +26,8 @@ Cloudflare Worker endpoint for ReGen Engine. The remote service is currently a p
 - `regen_engine_info`: repository and engine identity
 - `regen_capabilities`: implemented and unavailable bridge capabilities
 - `regen_project_blueprint`: text-only project plan
+
+Each tool explicitly declares the `noauth` security scheme. No OAuth authorization server, client ID, client secret, or token endpoint is configured.
 
 ## Security and scope
 
