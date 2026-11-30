@@ -73,7 +73,7 @@ After an asset import completes, call `regen_device_engine_task` with `operation
 
 ## Godot tasks
 
-Set `REGEN_GODOT_BIN` if the Godot editor executable is not available as `godot` in `PATH`. The project root must contain `project.godot`. Each task displays its operation and export details in the local terminal and runs only after the operator types `RUN`. The runner uses `spawn()` with `shell: false` and a fixed operation-to-argument map.
+Set `REGEN_GODOT_BIN` if the Godot editor executable is not available as `godot` in `PATH`. Set `REGEN_BLENDER_BIN` if Blender is not available as `blender` in `PATH`. The project root must contain `project.godot`. Each task displays its operation and export details in the local terminal and runs only after the operator types `RUN`. The runner uses `spawn()` with `shell: false` and a fixed operation-to-argument map.
 
 Supported tasks:
 
