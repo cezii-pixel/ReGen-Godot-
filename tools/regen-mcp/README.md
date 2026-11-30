@@ -2,10 +2,11 @@
 
 Initial remote MCP endpoint for ReGen Engine.
 
-## Endpoint
+## Deployed endpoint
 
-- MCP: `https://regen-engine.<workers-subdomain>.workers.dev/mcp`
-- Health: `https://regen-engine.<workers-subdomain>.workers.dev/health`
+- MCP URL: `https://regen-engine.regen-engine.workers.dev/mcp`
+- Health URL: `https://regen-engine.regen-engine.workers.dev/health`
+- Cloudflare Worker: `regen-engine-mcp`
 - Transport: stateless JSON-RPC over HTTP POST
 - Current mode: read-only metadata and project planning
 
@@ -23,7 +24,7 @@ Do not advertise local project creation, game execution, debugging, asset import
 
 ## Protocol
 
-Implements the stateless MCP JSON-RPC methods needed for initialization, tool discovery, and tool calls over HTTP POST. This is an initial compatibility implementation; test with an MCP client before registering it in ChatGPT.
+Implements stateless MCP JSON-RPC methods for initialization, tool discovery, and tool calls over HTTP POST. A GitHub Actions smoke test checks health, initialization, tool discovery, and blueprint generation on every relevant push.
 
 ## Deployment
 
