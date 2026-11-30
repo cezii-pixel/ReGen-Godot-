@@ -108,7 +108,7 @@ test("rejects symlinks and refuses non-loopback bind addresses", async (t) => {
     await rm(outside, { force: true });
   });
   const bridge = createBridgeServer({ workspaceRoot: root, accessToken: token, approvalKey, port: 0 });
-  await assert.rejects(() => Promise.resolve(createBridgeServer({
+  assert.throws(() => createBridgeServer({
     workspaceRoot: root, accessToken: token, approvalKey, host: "0.0.0.0", port: 0
   })), /loopback only/i);
   const address = await bridge.listen();
