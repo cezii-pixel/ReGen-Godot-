@@ -1,0 +1,134 @@
+name: ReGen Android editor APK
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "SConstruct"
+      - "SCsub"
+      - "core/**"
+      - "editor/**"
+      - "modules/**"
+      - "platform/android/**"
+      - "thirdparty/**"
+      - "version.py"
+      - ".github/workflows/regen-android-apk.yml"
+  pull_request:
+    paths:
+      - "SConstruct"
+      - "SCsub"
+      - "core/**"
+      - "editor/**"
+      - "modules/**"
+      - "platform/android/**"
+      - "thirdparty/**"
+      - "version.py"
+      - ".github/workflows/regen-android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regen-android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-editor:
+    name: Build ReGen Android editor APK (arm64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Check out ReGen source
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.1.0" \
+            "ndk;29.0.14206865"
+
+      - name: Install SCons and Zstandard
+        run: python -m pip install --upgrade scons zstandard
+
+      - name: Validate Android ReGen identity resources
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          files = [
+              Path("platform/android/java/editor/src/main/AndroidManifest.xml"),
+              Path("platform/android/java/editor/src/main/res/drawable/regen_icon.xml"),
+          ]
+          for path in files:
+              ET.parse(path)
+              print(f"XML valid: {path}")
+
+          manifest = ET.parse(files[0]).getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          app = manifest.find("application")
+          assert app is not None
+          assert app.get(android + "label") == "${editorAppName}${editorBuildSuffix}"
+          assert app.get(android + "icon") == "@drawable/regen_icon"
+          assert "ReGen Engine" in Path("platform/android/java/editor/build.gradle").read_text()
+          print("ReGen Android label and icon references validated.")
+          PY
+
+      - name: Build ReGen Android editor native libraries
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+        run: |
+          scons platform=android target=editor arch=arm64 production=yes generate_android_binaries=yes -j2
+
+      - name: Build Android editor APK
+        working-directory: platform/android/java
+        env:
+          GRADLE_OPTS: "-Xmx4g -Dorg.gradle.daemon=false"
+        run: ./gradlew --no-daemon --stacktrace generateGodotEditor
+
+      - name: Verify APK output
+        id: apk
+        shell: bash
+        run: |
+          mkdir -p dist
+          mapfile -t apks < <(find bin/android_editor_builds -maxdepth 1 -type f -name '*.apk' -print | sort)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "No Android editor APK was generated." >&2
+            find bin/android_editor_builds -maxdepth 2 -type f -print || true
+            exit 1
+          fi
+          cp "${apks[@]}" dist/
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Upload ReGen Android editor APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: regen-android-editor-arm64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
