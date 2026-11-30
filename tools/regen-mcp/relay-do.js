@@ -19,7 +19,14 @@ export class ReGenRelay {
       const { deviceId, pairingHash, tokenHash, label } = body;
       if (!validId(deviceId) || !validHash(pairingHash) || !validHash(tokenHash)) return json({ error: "Invalid registration." }, 400);
       const pending = await this.storage.list({ prefix: "pair:" });
-      if (pending.size >= 10) return json({ error: "Pairing queue is full. Retry later." }, 429);
+      for (const [pendingKey, pendingValue] of pending) {
+        if (pendingValue.expiresAt < Date.now()) {
+          await this.storage.delete(pendingKey);
+          await this.storage.delete("device:" + pendingValue.deviceId);
+        }
+      }
+      const remainingPending = await this.storage.list({ prefix: "pair:" });
+      if (remainingPending.size >= 10) return json({ error: "Pairing queue is full. Retry later." }, 429);
       const key = "pair:" + pairingHash.toLowerCase();
       if (await this.storage.get(key)) return json({ error: "Pairing code already registered." }, 409);
       await this.storage.put("device:" + deviceId, {
@@ -54,7 +61,7 @@ export class ReGenRelay {
       if (!session) return json({ error: "No paired device in this MCP session. Pair first." }, 401);
       if (!command || !["workspace", "list", "read", "write"].includes(command.type)) return json({ error: "Unsupported operation." }, 400);
       if (["list", "read", "write"].includes(command.type) && !validPath(command.path)) return json({ error: "Invalid workspace-relative path." }, 400);
-      if (command.type === "write" && (typeof command.content !== "string" || command.content.length > 700_000)) return json({ error: "Write content is missing or too large." }, 413);
+      if (command.type === "write" && (typeof command.content !== "string" || command.content.length > 500_000)) return json({ error: "Write content is missing or too large." }, 413);
       const jobId = crypto.randomUUID();
       const key = "device:" + session.deviceId;
       const device = await this.storage.get(key);
