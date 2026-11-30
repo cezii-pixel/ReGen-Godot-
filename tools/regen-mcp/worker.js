@@ -36,6 +36,7 @@ const TOOLS = [
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
   }
 
+  },
   {
     name: "regen_pair_device",
     description: "Pair this MCP session with a ReGen agent running on the user's device. The agent displays a one-time pairing code locally.",
@@ -93,7 +94,7 @@ function responseHeaders(origin) {
     "cache-control": "no-store",
     "access-control-allow-methods": "POST, GET, OPTIONS",
     "access-control-allow-headers": "content-type, accept, mcp-protocol-version, mcp-session-id, last-event-id",
-    "access-control-expose-headers": "MCP-Protocol-Version",
+    "access-control-expose-headers": "MCP-Protocol-Version, mcp-session-id",
     "vary": "Origin"
   };
   if (origin && ALLOWED_ORIGINS.has(origin)) h["access-control-allow-origin"] = origin;
@@ -218,7 +219,7 @@ async function handle(request, env) {
   }
   if (url.pathname === "/health") {
     if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed." }, 405, origin);
-    return json({ ok: true, server: SERVER, endpoint: "/mcp", mode: "read-only-planning", protocols: SUPPORTED_PROTOCOLS }, 200, origin);
+    return json({ ok: true, server: SERVER, endpoint: "/mcp", mode: "paired-device-workspace", protocols: SUPPORTED_PROTOCOLS }, 200, origin);
   }
   if (url.pathname !== "/mcp") return json({ error: "Not found." }, 404, origin);
   if (request.method === "GET" || request.method === "DELETE") {
