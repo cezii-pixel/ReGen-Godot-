@@ -282,7 +282,7 @@ func _submit(mode: String) -> void:
     var url := endpoint_edit.text.strip_edges()
     busy = true
     apply_button.disabled = true
-    _set_status("Local AI is analysing the project...")
+    _set_status("Local AI is analyzing the project...")
     transcript.append_text("\n\n[b]You[/b]\n" + task.c_escape())
     var error := http.request(url, headers, HTTPClient.METHOD_POST, JSON.stringify(payload))
     if error != OK:
