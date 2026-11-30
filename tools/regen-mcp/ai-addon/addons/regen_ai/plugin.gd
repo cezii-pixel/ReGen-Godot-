@@ -139,17 +139,18 @@ func _load_config() -> void:
     model_edit.text = str(config.get_value("provider", "model", model_edit.text))
     key_edit.text = str(config.get_value("provider", "api_key", ""))
 
-func _save_config() -> void:
+func _save_config() -> bool:
     var endpoint := endpoint_edit.text.strip_edges()
     if not (endpoint.begins_with("https://") or endpoint.begins_with("http://127.0.0.1") or endpoint.begins_with("http://localhost")):
         _set_status("Use HTTPS or a localhost endpoint.")
-        return
+        return false
     var config := ConfigFile.new()
     config.set_value("provider", "endpoint", endpoint)
     config.set_value("provider", "model", model_edit.text.strip_edges())
     config.set_value("provider", "api_key", key_edit.text)
     var error := config.save(CONFIG_PATH)
     _set_status("Connection settings saved locally." if error == OK else "Could not save settings.")
+    return error == OK
 
 func _submit(mode: String) -> void:
     if busy:
@@ -161,7 +162,8 @@ func _submit(mode: String) -> void:
     if endpoint_edit.text.strip_edges().is_empty() or model_edit.text.strip_edges().is_empty():
         _set_status("Configure an endpoint and model first.")
         return
-    _save_config()
+    if not _save_config():
+        return
     var context := _collect_project_context()
     var system_prompt := _build_system_prompt(mode)
     var user_prompt := "USER TASK:\n" + task + "\n\nPROJECT CONTEXT (bounded text snapshot):\n" + context
