@@ -72,7 +72,7 @@ async function execute(command) {
   if (command.type === "workspace") {
     return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation"], restrictions: ["workspace-scoped", "no-shell", "no-editor-control", "no-build"] };
   }
-  const { absolutePath } = await resolveWorkspacePath(root, command.path, { allowMissingLeaf: command.type === "write" });
+  const absolutePath = command.type === "list" && !command.path ? root : (await resolveWorkspacePath(root, command.path, { allowMissingLeaf: command.type === "write" })).absolutePath;
   if (command.type === "list") {
     const stat = await lstat(absolutePath);
     if (!stat.isDirectory()) throw new Error("Path is not a directory.");
