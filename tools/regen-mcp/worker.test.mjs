@@ -33,6 +33,7 @@ test("MCP tools/list exposes project, asset, engine, Blender and release operati
     "regen_device_workspace",
     "regen_device_create_project_files",
     "regen_device_create_game_project",
+    "regen_device_install_ai_addon",
     "regen_device_asset_import",
     "regen_device_engine_task",
     "regen_device_debug_cycle",
