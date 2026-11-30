@@ -29,6 +29,9 @@ on:
       - "platform/x11/**"
       - "platform/wayland/**"
       - "version.py"
+      - "misc/dist/linux/**"
+      - "editor/icons/**"
+      - "BRANDING.md"
       - ".github/workflows/regen-linux-build.yml"
   workflow_dispatch:
 
@@ -63,6 +66,7 @@ jobs:
               Path('misc/logo/logo_outlined.svg'),
               Path('misc/dist/linux/regen.svg'),
               Path('editor/icons/Godot.svg'),
+              Path('misc/dist/linux/org.godotengine.Godot.appdata.xml'),
           ]
           for asset in assets:
               ET.parse(asset)
