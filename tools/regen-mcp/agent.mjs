@@ -26,7 +26,7 @@ async function api(route, body) {
     body: JSON.stringify(body)
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Relay request failed (" + response.status + ").");
+  if (!response.ok) { const error = new Error(data.error || "Relay request failed (" + response.status + ")."); error.status = response.status; throw error; }
   return data;
 }
 
@@ -72,7 +72,7 @@ async function execute(command) {
   if (command.type === "workspace") {
     return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation"], restrictions: ["workspace-scoped", "no-shell", "no-editor-control", "no-build"] };
   }
-  const { absolutePath } = await resolveWorkspacePath(root, command.path);
+  const { absolutePath } = await resolveWorkspacePath(root, command.path, { allowMissingLeaf: command.type === "write" });
   if (command.type === "list") {
     const stat = await lstat(absolutePath);
     if (!stat.isDirectory()) throw new Error("Path is not a directory.");
@@ -125,6 +125,7 @@ while (true) {
     }
   } catch (error) {
     console.error("Relay unavailable: " + error.message);
+    if (error.status === 401) { console.error("Device pairing is no longer valid. Remove ~/.regen-agent/device.json and restart to pair again."); process.exit(1); }
     await sleep(5000);
   }
 }
