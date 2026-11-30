@@ -528,5 +528,3 @@
 /tools/regen-local-bridge/ @cezii-pixel
 /tools/regen-mcp/ @cezii-pixel
 /docs/REGEN_CONTRIBUTING.md @cezii-pixel
-
-/tools/regen-mcp/install-termux.sh @godotengine/buildsystem
