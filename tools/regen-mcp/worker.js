@@ -1,6 +1,6 @@
 import { ReGenRelay } from "./relay-do.js";
 import { createGameTemplate } from "./game-template.mjs";
-const SERVER = { name: "regen-engine-mcp", version: "0.4.2" };
+const SERVER = { name: "regen-engine-mcp", version: "0.4.3" };
 const SUPPORTED_PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const ALLOWED_ORIGINS = new Set(["https://chatgpt.com", "https://chat.openai.com"]);
 const TOOLS = [
@@ -84,6 +84,13 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { title: { type: "string", minLength: 1, maxLength: 80 }, perspective: { type: "string", enum: ["2d", "3d"] }, platform: { type: "string", enum: ["desktop", "android", "ios", "web", "desktop-and-mobile"] } }, required: ["title", "perspective"], additionalProperties: false },
     securitySchemes: [{ type: "noauth" }],
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
+  },
+  {
+    name: "regen_device_install_ai_addon",
+    description: "Install or update the ReGen AI editor dock in an existing Godot/ReGen project. Downloads a pinned addon revision, enables it in project.godot, backs up replaced files, and requires the local operator to type INSTALL.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
   },
   {
     name: "regen_device_create_project_files",
@@ -342,6 +349,11 @@ async function handle(request, env) {
         const command = { type: "publish_release", tag: args.tag, title: args.title, notes: args.notes || "", artifact_path: args.artifact_path };
         const queued = await relayCall(env, "/enqueue", { sessionId, command });
         return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "The device checks its local GitHub token and build artifact, then requires PUBLISH confirmation. The token is never sent to this MCP server.", next: "Call regen_device_job_status after the local agent finishes publishing." }), origin);
+      }
+      if (params.name === "regen_device_install_ai_addon") {
+        if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
+        const queued = await relayCall(env, "/enqueue", { sessionId, command: { type: "install_ai_addon", revision: "d5a0fd75653e42990f244a531dedcfd8c6ff3359" } });
+        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "The paired device downloads the pinned addon source, shows all target paths and hashes, backs up replaced files, and requires INSTALL confirmation.", next: "Open the project in ReGen and select the ReGen AI bottom panel. Configure a compatible model endpoint." }), origin);
       }
       if (params.name === "regen_device_create_game_project") {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
