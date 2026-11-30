@@ -7,6 +7,7 @@ import { runGodotTask } from "./engine-runner.mjs";
 import { validateAssetImport, downloadAssetBytes } from "./asset-import.mjs";
 import { createProjectFiles } from "./project-writer.mjs";
 import { publishGithubRelease } from "./github-release.mjs";
+import { runBlenderTask } from "./blender-runner.mjs";
 import { stdin, stdout } from "node:process";
 
 function parseRelativePath(value) {
@@ -209,13 +210,36 @@ async function publishReleaseTask(command) {
   });
 }
 
+async function runBlenderOperation(command) {
+  if (!stdin.isTTY) return { approved: false, message: "Blender operations require an interactive local terminal." };
+  const rl = createInterface({ input: stdin, output: stdout });
+  try {
+    console.log("\nBLENDER 3D PIPELINE REQUEST");
+    console.log("Project: " + path.basename(root));
+    console.log("Operation: " + command.operation);
+    if (command.asset_path) console.log("Asset: " + command.asset_path);
+    if (command.output_path) console.log("Output: " + command.output_path);
+    if (command.frames) console.log("Animation frames: " + command.frames);
+    const answer = await rl.question("Type BLENDER to execute this fixed Blender operation: ");
+    if (answer.trim() !== "BLENDER") return { approved: false, message: "Blender operation rejected locally." };
+  } finally { rl.close(); }
+  return await runBlenderTask({
+    projectRoot: root,
+    operation: command.operation,
+    assetPath: command.asset_path,
+    outputPath: command.output_path,
+    frames: command.frames
+  });
+}
+
 async function execute(command) {
   if (command.type === "workspace") {
-    return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation", "asset-import", "project-scaffold", "godot-import", "github-release-publish", "godot-validate", "godot-smoke-test", "godot-export"], restrictions: ["workspace-scoped", "no-arbitrary-shell", "fixed-godot-operations-only", "local-confirmation-required"] };
+    return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation", "asset-import", "project-scaffold", "godot-import", "github-release-publish", "godot-validate", "godot-smoke-test", "godot-export", "blender-scene-setup", "blender-model-import", "blender-animation", "blender-render", "blender-glb-export"], restrictions: ["workspace-scoped", "no-arbitrary-shell", "fixed-godot-operations-only", "local-confirmation-required"] };
   }
   if (command.type === "project_files") return await createProjectFileBatch(command);
   if (command.type === "publish_release") return await publishReleaseTask(command);
   if (command.type === "asset_import") return await importAsset(command);
+  if (command.type === "blender_task") return await runBlenderOperation(command);
   if (command.type === "engine_task") {
     if (!await confirmEngineTask(command)) return { approved: false, message: "Engine task rejected locally." };
     return await runGodotTask({ projectRoot: root, operation: command.operation, preset: command.preset, output: command.output });
@@ -259,7 +283,7 @@ const device = await loadOrPair();
 console.log("ReGen Agent connected to relay: " + relay);
 console.log("Workspace: " + root);
 console.log("Arbitrary shell commands are disabled. Fixed Godot tasks require local RUN confirmation.");
-console.log("Set REGEN_GODOT_BIN if the Godot editor executable is not available as `godot` in PATH.");
+console.log("Set REGEN_GODOT_BIN and REGEN_BLENDER_BIN if the editor executables are not available in PATH.");
 while (true) {
   try {
     const { job } = await api("/device/poll", { deviceId: device.deviceId, tokenHash: sha256(device.token) });
