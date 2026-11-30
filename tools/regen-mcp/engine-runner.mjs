@@ -1,13 +1,12 @@
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { access, mkdir } from "node:fs/promises";
+import { access, lstat, mkdir, realpath } from "node:fs/promises";
 
 const MAX_OUTPUT = 64 * 1024;
 const DEFAULT_TIMEOUT = 10 * 60 * 1000;
 
 export function buildGodotArgs({ operation, projectRoot, preset, output }) {
   if (!path.isAbsolute(projectRoot)) throw new Error("Project root must be an absolute path.");
-  const projectFile = path.join(projectRoot, "project.godot");
   if (operation === "version") return { args: ["--version"], outputPath: null };
   if (operation === "import") return { args: ["--headless", "--path", projectRoot, "--import"], outputPath: null };
   if (operation === "validate") return { args: ["--headless", "--path", projectRoot, "--editor", "--quit"], outputPath: null };
@@ -25,10 +24,36 @@ export function buildGodotArgs({ operation, projectRoot, preset, output }) {
   throw new Error("Unsupported Godot operation.");
 }
 
+async function prepareExportTarget(projectRoot, outputPath) {
+  const root = await realpath(projectRoot);
+  const relative = path.relative(root, outputPath);
+  if (!relative.startsWith("builds" + path.sep)) throw new Error("Export path escaped the builds directory.");
+  const parts = relative.split(path.sep);
+  let current = root;
+  for (const part of parts.slice(0, -1)) {
+    current = path.join(current, part);
+    try {
+      const stat = await lstat(current);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error("Export parent directories must be regular directories, not symlinks.");
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      await mkdir(current);
+    }
+  }
+  try {
+    const stat = await lstat(outputPath);
+    if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("Export target must be a regular file, not a symlink or directory.");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  const parent = await realpath(path.dirname(outputPath));
+  if (parent !== root && !parent.startsWith(root + path.sep)) throw new Error("Export parent escaped project root.");
+}
+
 export async function runGodotTask({ projectRoot, operation, preset, output, binary = process.env.REGEN_GODOT_BIN || "godot", timeoutMs = DEFAULT_TIMEOUT }) {
   await access(path.join(projectRoot, "project.godot"));
   const plan = buildGodotArgs({ operation, projectRoot, preset, output });
-  if (plan.outputPath) await mkdir(path.dirname(plan.outputPath), { recursive: true });
+  if (plan.outputPath) await prepareExportTarget(projectRoot, plan.outputPath);
   const startedAt = Date.now();
   const child = spawn(binary, plan.args, { cwd: projectRoot, shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   let stdout = "";
