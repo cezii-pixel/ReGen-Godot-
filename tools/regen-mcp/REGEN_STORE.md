@@ -19,7 +19,7 @@ ReGen Store should become a two-source catalog:
 ## Commercial policy
 The Godot community catalog is not a paid marketplace. Do not silently introduce paid listings into it. If ReGen later adds paid assets, they must live in a separate provider/backend with explicit licensing, payment, refund, and publisher terms. Keep Godot attribution and original license obligations intact.
 
-## Planned ReGen-only features
+## Remaining ReGen-only work
 - ReGen Verified publisher badge and signed release manifests.
 - Filters for ReGen version, asset type, license, platform, and tested status.
 - AI-ready tags for assets that expose documented prompts, procedural parameters, or agent tools.
