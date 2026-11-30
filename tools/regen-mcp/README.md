@@ -19,7 +19,7 @@ Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent.
 - `regen_device_list`: list a directory in the project.
 - `regen_device_read`: read UTF-8 text files up to 1 MiB.
 - `regen_device_write`: queue a text-file write up to 512 KiB.
-- `regen_device_create_project_files`: create a reviewed batch of up to 40 new Godot project files (scenes, scripts, resources, and config), without overwriting existing files.
+- `regen_device_create_game_project`: generate a four-file Godot 4 starter project with a runnable 2D or 3D main scene and demo script.\n- `regen_device_create_project_files`: create a reviewed batch of up to 40 new Godot project files (scenes, scripts, resources, and config), without overwriting existing files.
 - `regen_device_publish_github_release`: upload a build from `builds/` to a GitHub Release and publish it after local confirmation.
 - `regen_device_blender_task`: use fixed Blender operations for scene setup, model import, animation, rendering, and GLB export.
 - `regen_device_engine_task`: run a fixed Godot operation (`version`, `import`, `validate`, `smoke_test`, `export_debug`, `export_release`) after local terminal confirmation.
@@ -61,7 +61,7 @@ Each operation requires the operator to type `BLENDER` in the local terminal. Th
 
 Set `REGEN_GITHUB_REPO` to `owner/repository` and set `REGEN_GITHUB_TOKEN` only in the local agent environment. Use a fine-grained token scoped to that one repository with Contents read/write permission. Do not paste the token into ChatGPT, the project, or logs. The agent reads it locally and never sends it through the MCP relay. The publisher accepts a regular file under `builds/` up to 500 MiB, creates a draft release, uploads the artifact, then publishes it. The local terminal displays the repository, tag, artifact size, and SHA-256 and requires the exact word `PUBLISH`. This supports GitHub Releases only, not app stores or Steam.
 
-## Project scaffolding
+## Starter game project\n\n`regen_device_create_game_project` creates a minimal Godot 4 starter in the paired workspace: `project.godot`, a 2D or 3D main scene, a GDScript demo, and a README. The 2D starter supports the built-in arrow-key UI actions and draws a movable player marker; the 3D starter creates a lit scene with a rotating material cube. Choose an empty workspace folder because the operation refuses to overwrite any existing file. After local confirmation, run `regen_device_engine_task` with `operation=validate` and `operation=smoke_test`.\n\n## Project scaffolding
 
 `regen_device_create_project_files` creates 1 to 40 new UTF-8 text files in one reviewed batch, with a 1 MiB total limit. It creates parent directories safely, refuses duplicate paths and existing files, and rolls back files created by a failed batch. Use it for `project.godot`, `.tscn` scenes, `.gd` scripts, `.tres` resources, and other text-based Godot project files. Existing files are not overwritten; use `regen_device_write` for a single-file edit.
 
