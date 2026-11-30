@@ -105,3 +105,17 @@ test("project file batches enforce count, path, duplicate, and total-size limits
   assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "project_files", files: [{ path: "a.gd", content: "a" }, { path: "a.gd", content: "b" }] } })).status, 400);
   assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "project_files", files: [{ path: "large.gd", content: "x".repeat(500001) }] } })).status, 400);
 });
+
+test("GitHub release publishing only accepts a safe builds artifact and release metadata", async () => {
+  const { relay, sessionId } = await setup();
+  const valid = await call(relay, "/enqueue", { sessionId, command: {
+    type: "publish_release", tag: "v1.0.0", title: "Game 1.0", notes: "Initial build", artifact_path: "builds/game.apk"
+  } });
+  assert.equal(valid.status, 202);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: {
+    type: "publish_release", tag: "../latest", title: "Game", notes: "", artifact_path: "builds/game.apk"
+  } })).status, 400);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: {
+    type: "publish_release", tag: "v1.0.1", title: "Game", notes: "", artifact_path: "../outside.apk"
+  } })).status, 400);
+});
