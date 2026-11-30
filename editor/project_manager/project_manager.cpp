@@ -1662,7 +1662,7 @@ ProjectManager::ProjectManager() {
 
 			Label *welcome_title = memnew(Label(TTRC("Welcome to ReGen")));
 			welcome_title->add_theme_font_override(SceneStringName(font), theme->get_font(SNAME("bold"), EditorStringName(EditorFonts)));
-			welcome_title->add_theme_font_size_override(SceneStringName(font_size), 22 * EDSCALE);
+			welcome_title->add_theme_font_size_override(SNAME("font_size"), 22 * EDSCALE);
 			welcome_header->add_child(welcome_title);
 
 			Label *welcome_subtitle = memnew(Label(TTRC("Your projects, ready to build.")));
