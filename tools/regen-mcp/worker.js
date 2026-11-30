@@ -6,12 +6,14 @@ const TOOLS = [
     name: "regen_engine_info",
     description: "Read verified ReGen Engine repository identity and baseline information. No files are changed.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
   },
   {
     name: "regen_capabilities",
     description: "Report which ReGen bridge features are implemented and which still require a local bridge.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
   },
   {
@@ -29,6 +31,7 @@ const TOOLS = [
       required: ["title", "genre", "platform", "description"],
       additionalProperties: false
     },
+    securitySchemes: [{ type: "noauth" }],
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
   }
 ];
