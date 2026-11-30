@@ -54,9 +54,11 @@ export function parseGodotDiagnostics(stdout = "", stderr = "") {
   const lines = (String(stdout) + "\n" + String(stderr)).split(/\r?\n/);
   const diagnostics = [];
   const seen = new Set();
-  for (const line of lines) {
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
     if (!/(?:SCRIPT ERROR|ERROR|WARNING):/i.test(line)) continue;
-    const location = line.match(/(res:\/\/[^:\s]+):(\d+)/);
+    const context = lines.slice(index, index + 3).join(" ");
+    const location = context.match(/(res:\/\/[^:\s]+):(\d+)/);
     const severity = /WARNING:/i.test(line) ? "warning" : "error";
     const item = {
       severity,
