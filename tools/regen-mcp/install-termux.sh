@@ -1,4 +1,3 @@
-#!/data/data/com.termux/files/usr/bin/sh
 set -eu
 BASE="https://raw.githubusercontent.com/cezii-pixel/ReGen-Godot-/feature/game-pipeline-v1/tools/regen-mcp"
 DEST="${REGEN_AGENT_INSTALL_DIR:-$HOME/.local/share/regen-agent}"
