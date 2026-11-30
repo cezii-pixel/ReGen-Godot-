@@ -63,57 +63,161 @@ func _draw() -> void:
 `;
   const script3d = `extends Node3D
 
-var rotating_mesh: MeshInstance3D
+const MOVE_SPEED := 5.8
+const JUMP_VELOCITY := 5.2
+const MOUSE_SENSITIVITY := 0.0025
+
+var player: CharacterBody3D
+var camera_pivot: Node3D
+var camera: Camera3D
 
 func _ready() -> void:
+    _create_environment()
+    _create_level()
+    _create_player()
+    _create_hud()
+
+func _create_environment() -> void:
     var world := WorldEnvironment.new()
     var environment := Environment.new()
     environment.background_mode = Environment.BG_COLOR
     environment.background_color = Color("#101827")
     environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     environment.ambient_light_color = Color("#a8bdd8")
-    environment.ambient_light_energy = 0.45
+    environment.ambient_light_energy = 0.55
+    environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
     world.environment = environment
     add_child(world)
 
-    var floor := MeshInstance3D.new()
-    var floor_mesh := PlaneMesh.new()
-    floor_mesh.size = Vector2(24, 24)
-    floor.mesh = floor_mesh
-    floor.position.y = -1.1
+    var sun := DirectionalLight3D.new()
+    sun.rotation_degrees = Vector3(-52, -28, 0)
+    sun.light_energy = 1.35
+    sun.shadow_enabled = true
+    add_child(sun)
+
+func _create_level() -> void:
+    var floor := StaticBody3D.new()
+    floor.name = "Ground"
+    floor.position.y = -0.15
+    var floor_mesh := MeshInstance3D.new()
+    var box := BoxMesh.new()
+    box.size = Vector3(32, 0.3, 32)
+    floor_mesh.mesh = box
     var floor_material := StandardMaterial3D.new()
     floor_material.albedo_color = Color("#26364b")
-    floor_material.roughness = 0.82
-    floor.material_override = floor_material
+    floor_material.roughness = 0.86
+    floor_mesh.material_override = floor_material
+    floor.add_child(floor_mesh)
+
+    var floor_collision := CollisionShape3D.new()
+    var floor_shape := BoxShape3D.new()
+    floor_shape.size = box.size
+    floor_collision.shape = floor_shape
+    floor.add_child(floor_collision)
     add_child(floor)
 
-    rotating_mesh = MeshInstance3D.new()
-    var cube := BoxMesh.new()
-    cube.size = Vector3(1.8, 1.8, 1.8)
-    rotating_mesh.mesh = cube
-    var cube_material := StandardMaterial3D.new()
-    cube_material.albedo_color = Color("#56c8a5")
-    cube_material.metallic = 0.18
-    cube_material.roughness = 0.28
-    rotating_mesh.material_override = cube_material
-    rotating_mesh.position.y = 0.15
-    add_child(rotating_mesh)
+    for index in range(6):
+        var marker := MeshInstance3D.new()
+        var pillar := BoxMesh.new()
+        pillar.size = Vector3(0.55, 1.0 + float(index % 3) * 0.35, 0.55)
+        marker.mesh = pillar
+        marker.position = Vector3(-5.0 + float(index) * 2.0, pillar.size.y * 0.5, -4.0)
+        var material := StandardMaterial3D.new()
+        material.albedo_color = Color("#344d67") if index % 2 == 0 else Color("#3d5d70")
+        material.roughness = 0.62
+        marker.material_override = material
+        add_child(marker)
 
-    var camera := Camera3D.new()
-    camera.position = Vector3(5.2, 4.2, 7.2)
-    camera.look_at(Vector3(0, 0, 0), Vector3.UP)
+func _create_player() -> void:
+    player = CharacterBody3D.new()
+    player.name = "Player"
+    player.position = Vector3(0, 0.02, 2)
+
+    var collision := CollisionShape3D.new()
+    var capsule_shape := CapsuleShape3D.new()
+    capsule_shape.radius = 0.42
+    capsule_shape.height = 1.8
+    collision.shape = capsule_shape
+    collision.position.y = 0.9
+    player.add_child(collision)
+
+    var body_mesh := MeshInstance3D.new()
+    var capsule_mesh := CapsuleMesh.new()
+    capsule_mesh.radius = 0.42
+    capsule_mesh.height = 1.8
+    body_mesh.mesh = capsule_mesh
+    body_mesh.position.y = 0.9
+    var body_material := StandardMaterial3D.new()
+    body_material.albedo_color = Color("#56c8a5")
+    body_material.metallic = 0.08
+    body_material.roughness = 0.34
+    body_mesh.material_override = body_material
+    player.add_child(body_mesh)
+
+    camera_pivot = Node3D.new()
+    camera_pivot.name = "CameraPivot"
+    camera_pivot.position.y = 1.35
+    player.add_child(camera_pivot)
+
+    camera = Camera3D.new()
+    camera.name = "FollowCamera"
+    camera.position = Vector3(0, 1.2, 6.2)
+    camera.rotation_degrees.x = -10
     camera.current = true
-    add_child(camera)
+    camera_pivot.add_child(camera)
 
-    var light := DirectionalLight3D.new()
-    light.rotation_degrees = Vector3(-48, -32, 0)
-    light.light_energy = 1.4
-    add_child(light)
+    add_child(player)
 
-func _process(delta: float) -> void:
-    rotating_mesh.rotate_y(delta * 0.7)
-    rotating_mesh.rotate_x(delta * 0.18)
+func _create_hud() -> void:
+    var layer := CanvasLayer.new()
+    var label := Label.new()
+    label.text = "ReGen 3D Starter   |   WASD / Arrows: move   Space: jump   Mouse: orbit"
+    label.position = Vector2(20, 18)
+    label.add_theme_font_size_override("font_size", 16)
+    label.add_theme_color_override("font_color", Color("#e8eef7"))
+    layer.add_child(label)
+    add_child(layer)
+
+func _unhandled_input(event: InputEvent) -> void:
+    if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+        camera_pivot.rotation.y -= event.relative.x * MOUSE_SENSITIVITY
+        camera_pivot.rotation.x = clampf(
+            camera_pivot.rotation.x - event.relative.y * MOUSE_SENSITIVITY,
+            deg_to_rad(-55.0),
+            deg_to_rad(35.0)
+        )
+    elif event is InputEventMouseButton and event.pressed:
+        if event.button_index == MOUSE_BUTTON_RIGHT:
+            Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+    elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+        Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _physics_process(delta: float) -> void:
+    if not is_instance_valid(player):
+        return
+
+    var input := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+    var forward := -camera_pivot.global_transform.basis.z
+    var right := camera_pivot.global_transform.basis.x
+    var direction := (right * input.x + forward * -input.y).normalized()
+
+    if direction.length_squared() > 0.001:
+        player.velocity.x = direction.x * MOVE_SPEED
+        player.velocity.z = direction.z * MOVE_SPEED
+        var target_yaw := atan2(-direction.x, -direction.z)
+        player.rotation.y = lerp_angle(player.rotation.y, target_yaw, delta * 10.0)
+    else:
+        player.velocity.x = move_toward(player.velocity.x, 0.0, MOVE_SPEED * 7.0 * delta)
+        player.velocity.z = move_toward(player.velocity.z, 0.0, MOVE_SPEED * 7.0 * delta)
+
+    if not player.is_on_floor():
+        player.velocity += get_gravity() * delta
+    elif Input.is_action_just_pressed("ui_accept"):
+        player.velocity.y = JUMP_VELOCITY
+
+    player.move_and_slide()
 `;
+
   return [
     { path: "project.godot", content: project },
     { path: scenePath, content: scene },
