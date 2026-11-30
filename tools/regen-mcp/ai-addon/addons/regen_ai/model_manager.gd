@@ -46,6 +46,11 @@ func _install_file(source_path: String, expected_sha256: String = "") -> Diction
 	var source := FileAccess.open(source_path, FileAccess.READ)
 	if source == null:
 		return {"ok": false, "error": "Cannot read the selected model file."}
+	var header := source.get_buffer(4)
+	if header != "GGUF".to_utf8_buffer():
+		source.close()
+		return {"ok": false, "error": "The selected file does not contain a valid GGUF header."}
+	source.seek(0)
 	var total := source.get_length()
 	if total < 1024 * 1024 or total > MAX_MODEL_BYTES:
 		source.close()
@@ -77,7 +82,8 @@ func _install_file(source_path: String, expected_sha256: String = "") -> Diction
 		destination.store_buffer(chunk)
 		hasher.update(chunk)
 		copied += chunk.size()
-		call_deferred("_report_progress", copied, total)
+		if copied == total or copied % (16 * 1024 * 1024) < chunk.size():
+			call_deferred("_report_progress", copied, total)
 	source.close()
 	destination.close()
 	var digest := hasher.finish().hex_encode().to_lower()
