@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ReGenRuntimeInfo" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+    <brief_description>
+        Provides read-only identity information about the ReGen Engine build and its upstream foundation.
+    </brief_description>
+    <description>
+        ReGenRuntimeInfo exposes the product name and version reported by this ReGen build, together with the name and version of its Godot Engine upstream base. It does not change project metadata or exported application branding.
+    </description>
+    <methods>
+        <method name="get_product_name">
+            <return type="String" />
+            <description>
+                Returns the product name reported by this ReGen build.
+            </description>
+        </method>
+        <method name="get_product_version">
+            <return type="String" />
+            <description>
+                Returns the ReGen version configured for this source revision.
+            </description>
+        </method>
+        <method name="get_upstream_name">
+            <return type="String" />
+            <description>
+                Returns the name of the upstream engine project.
+            </description>
+        </method>
+        <method name="get_upstream_version">
+            <return type="String" />
+            <description>
+                Returns the upstream version on which this ReGen source baseline is based.
+            </description>
+        </method>
+    </methods>
+</class>
