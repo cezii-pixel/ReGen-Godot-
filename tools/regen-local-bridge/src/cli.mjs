@@ -5,6 +5,11 @@ import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 
 const base = process.env.REGEN_BRIDGE_URL || "http://127.0.0.1:8765";
+const bridgeUrl = new URL(base);
+if (bridgeUrl.protocol !== "http:" || !["127.0.0.1", "localhost", "::1"].includes(bridgeUrl.hostname) || bridgeUrl.username || bridgeUrl.password) {
+  console.error("Approval credentials may only be sent to a local loopback bridge URL.");
+  process.exit(2);
+}
 const token = process.env.REGEN_BRIDGE_TOKEN;
 const approvalKey = process.env.REGEN_LOCAL_APPROVAL_KEY;
 
