@@ -45,7 +45,7 @@ export function createBridgeServer({ workspaceRoot, accessToken, approvalKey, ho
       if (req.method === "GET" && url.pathname === "/health") {
         return send(res, 200, { ok: true, service: "regen-local-bridge", version: "0.1.0", host, port });
       }
-      const bearer = (req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+      const bearer = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
       if (!constantTimeEqual(bearer, accessToken)) return send(res, 401, { error: "Unauthorized." });
 
       if (req.method === "GET" && url.pathname === "/v1/workspace") {
