@@ -55,6 +55,12 @@ The workflow is configured to:
 5. Run the `ReGenRuntimeInfo` headless smoke test.
 6. Upload the editor binary as a short-retention artifact.
 
+## Android build and branding findings
+
+The Android editor project already uses a ReGen-specific Gradle application ID (`com.regen.engine.editor`) and the `ReGen Engine` manifest label placeholder. Its manifest points to `@drawable/regen_icon`; that vector drawable now uses the user-supplied bird silhouette. The editor's play-window label is also branded as ReGen. The user-game export manifest label remains project-controlled and is intentionally not globally overwritten.
+
+Workflow: [ReGen Android builds](../.github/workflows/regen-android-build.yml). It builds the ARM64 editor APK and matching Android debug/release export templates, validates APK signatures and package ID, and uploads artifacts with a SHA-256 checksum for the editor APK. This workflow is configured but remains unverified until its first successful run.
+
 ## Verification state
 
 - [x] Confirm the upstream module discovery contract from SCons source.
@@ -64,6 +70,9 @@ The workflow is configured to:
 - [ ] Observe a successful CI editor build.
 - [ ] Observe a successful runtime smoke test in CI.
 - [ ] Build and visually inspect the editor branding.
-- [ ] Audit Android build and application branding paths.
+- [x] Audit Android build and application branding paths.
+- [x] Add Android ARM64 editor APK and export-template CI workflow.
+- [ ] Observe successful Android editor APK and export-template builds in CI.
+- [ ] Install and launch the editor APK on a physical Android device.
 
 **Important:** source files and workflow configuration have been committed, but no successful binary build or smoke-test result has been observed yet. The module must remain marked unverified until CI completes successfully.
