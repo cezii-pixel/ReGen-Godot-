@@ -93,7 +93,7 @@ test("requires the separate approval credential and rejects binary payloads", as
     body: bytes
   });
   assert.equal(binary.status, 415);
-  assert.equal(await readFile(path.join(root, "project.godot"), "utf8"), "config_version=5\\n");
+  assert.equal(await readFile(path.join(root, "project.godot"), "utf8"), "config_version=5\n");
 });
 
 test("rejects symlinks and refuses non-loopback bind addresses", async (t) => {
