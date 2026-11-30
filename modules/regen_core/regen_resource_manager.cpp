@@ -8,6 +8,7 @@
 
 #include "regen_resource_manager.h"
 
+#include "core/error/error_macros.h"
 #include "core/io/resource_loader.h"
 #include "core/object/class_db.h"
 
