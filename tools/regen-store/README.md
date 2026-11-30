@@ -12,14 +12,21 @@ A first-party catalog API for ReGen-curated Godot/ReGen packages. It is designed
 - ZIP package delivery from a private-by-default R2 bucket binding.
 - CORS for editor clients.
 
-## Deploy
+## Deployment status
 
-1. Create a Cloudflare D1 database named `regen-store` and an R2 bucket named `regen-store-packages`.
-2. Put the generated D1 database ID in `wrangler.toml`.
-3. Run `npx wrangler d1 execute regen-store --file=./migrations/0001_init.sql`.
-4. Run `npx wrangler deploy`.
-5. Verify `https://<worker-name>.<account>.workers.dev/api/v1/` returns the ReGen Store API health document.
-6. Only after deployment and smoke tests, add that exact API URL to ReGen Editor Settings under `asset_store/available_urls`.
+- Website: https://regen-store-api.regen-engine.workers.dev/
+- API base: https://regen-store-api.regen-engine.workers.dev/api/v1/
+- Cloudflare Worker `regen-store-api` is deployed and bound to the `regen-store` D1 database in APAC.
+- The D1 schema and initial ReGen Team publisher/category records are installed.
+- R2 package storage is not yet active on this Cloudflare account. Package downloads return HTTP 503 until R2 is enabled and the `PACKAGES` binding is attached.
+
+## Deploy / maintain
+
+1. Enable R2 in the Cloudflare Dashboard for the connected account and create a bucket named `regen-store-packages`.
+2. Add the `PACKAGES` R2 binding to the Worker and `wrangler.toml`.
+3. Run `npx wrangler deploy` when changing the Worker source.
+4. Verify `/api/v1/` returns the ReGen Store API health document.
+5. Add the API base URL to ReGen Editor Settings under `asset_store/available_urls` if it is not already present. The ReGen Editor default provider list now includes this URL and the official Godot Community Store.
 
 ## Package publishing
 
