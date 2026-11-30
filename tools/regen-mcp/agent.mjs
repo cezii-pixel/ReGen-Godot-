@@ -3,7 +3,7 @@ import os from "node:os";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { mkdir, readFile, writeFile, readdir, lstat, realpath, open, rename, unlink } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
-import { runGodotTask } from "./engine-runner.mjs";
+import { runGodotTask, runGodotDebugCycle } from "./engine-runner.mjs";
 import { validateAssetImport, downloadAssetBytes } from "./asset-import.mjs";
 import { createProjectFiles } from "./project-writer.mjs";
 import { publishGithubRelease } from "./github-release.mjs";
@@ -99,6 +99,19 @@ async function confirmWrite(job) {
     const answer = await rl.question("Type APPLY to write this exact file, or anything else to reject: ");
     return answer.trim() === "APPLY";
   } finally { rl.close(); }
+}
+
+async function runDebugCycle() {
+  if (!stdin.isTTY) return { approved: false, message: "Debug cycles require an interactive local terminal." };
+  const rl = createInterface({ input: stdin, output: stdout });
+  try {
+    console.log("\nGODOT DEBUG CYCLE REQUEST");
+    console.log("Project: " + path.basename(root));
+    console.log("Stages: headless editor validation, then 120-frame smoke test if validation passes");
+    const answer = await rl.question("Type DEBUG to run both fixed checks: ");
+    if (answer.trim() !== "DEBUG") return { approved: false, message: "Debug cycle rejected locally." };
+  } finally { rl.close(); }
+  return await runGodotDebugCycle({ projectRoot: root });
 }
 
 async function confirmEngineTask(command) {
@@ -234,12 +247,13 @@ async function runBlenderOperation(command) {
 
 async function execute(command) {
   if (command.type === "workspace") {
-    return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation", "asset-import", "project-scaffold", "godot-import", "github-release-publish", "godot-validate", "godot-smoke-test", "godot-export", "blender-scene-setup", "blender-model-import", "blender-animation", "blender-render", "blender-glb-export"], restrictions: ["workspace-scoped", "no-arbitrary-shell", "fixed-godot-operations-only", "local-confirmation-required"] };
+    return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation", "asset-import", "project-scaffold", "godot-import", "github-release-publish", "godot-validate", "godot-smoke-test", "godot-debug-cycle", "godot-export", "blender-scene-setup", "blender-model-import", "blender-animation", "blender-render", "blender-glb-export"], restrictions: ["workspace-scoped", "no-arbitrary-shell", "fixed-godot-operations-only", "local-confirmation-required"] };
   }
   if (command.type === "project_files") return await createProjectFileBatch(command);
   if (command.type === "publish_release") return await publishReleaseTask(command);
   if (command.type === "asset_import") return await importAsset(command);
   if (command.type === "blender_task") return await runBlenderOperation(command);
+  if (command.type === "debug_cycle") return await runDebugCycle();
   if (command.type === "engine_task") {
     if (!await confirmEngineTask(command)) return { approved: false, message: "Engine task rejected locally." };
     return await runGodotTask({ projectRoot: root, operation: command.operation, preset: command.preset, output: command.output });
