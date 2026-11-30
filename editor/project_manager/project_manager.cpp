@@ -118,8 +118,8 @@ void ProjectManager::_notification(int p_what) {
 		} break;
 
 		case NOTIFICATION_TRANSLATION_CHANGED: {
-			// TRANSLATORS: This refers to the application where users manage their Godot projects.
-			SceneTree::get_singleton()->get_root()->set_title(GODOT_VERSION_NAME + String(" - ") + TTR("Projects", "Application"));
+			// ReGen is the user-facing application identity.
+			SceneTree::get_singleton()->get_root()->set_title(String("ReGen Engine") + String(" - ") + TTR("Projects", "Application"));
 
 			const String line1 = TTR("You don't have any projects yet.");
 			const String line2 = TTR("Get started by creating a new one,\nimporting one that exists, or by downloading a project template from the Asset Store!");
@@ -1665,7 +1665,7 @@ ProjectManager::ProjectManager() {
 			welcome_title->add_theme_font_size_override(SNAME("font_size"), 22 * EDSCALE);
 			welcome_header->add_child(welcome_title);
 
-			Label *welcome_subtitle = memnew(Label(TTRC("Your projects, ready to build.")));
+			Label *welcome_subtitle = memnew(Label(TTRC("A focused workspace for building 2D and 3D experiences.")));
 			welcome_subtitle->add_theme_color_override(SceneStringName(font_color), theme->get_color(SNAME("font_disabled_color"), EditorStringName(Editor)));
 			welcome_header->add_child(welcome_subtitle);
 		}
