@@ -1,0 +1,56 @@
+name: ReGen Store API checks
+
+on:
+  push:
+    branches: [feature/game-pipeline-v1]
+    paths:
+      - "tools/regen-store/**"
+      - ".github/workflows/regen-store-check.yml"
+  pull_request:
+    paths:
+      - "tools/regen-store/**"
+      - ".github/workflows/regen-store-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate Store worker and D1 schema
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check Worker JavaScript syntax
+        run: node --check tools/regen-store/src/index.js
+
+      - name: Validate D1 migration SQL
+        run: |
+          python - <<'PY'
+          import pathlib
+          import sqlite3
+
+          schema = pathlib.Path("tools/regen-store/migrations/0001_init.sql").read_text()
+          db = sqlite3.connect(":memory:")
+          db.executescript(schema)
+          tables = {row[0] for row in db.execute(
+              "SELECT name FROM sqlite_master WHERE type='table'"
+          )}
+          required = {"publishers", "assets", "releases", "tags", "asset_tags"}
+          missing = required - tables
+          if missing:
+              raise SystemExit(f"Missing Store tables: {sorted(missing)}")
+          publisher = db.execute(
+              "SELECT slug, name, verified FROM publishers WHERE slug='regen-team'"
+          ).fetchone()
+          if publisher != ("regen-team", "ReGen Team", 1):
+              raise SystemExit(f"Unexpected ReGen publisher seed: {publisher!r}")
+          print("D1 schema and seed data validated.")
+          PY
