@@ -21,6 +21,7 @@ Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent.
 - `regen_device_write`: queue a text-file write up to 512 KiB.
 - `regen_device_create_project_files`: create a reviewed batch of up to 40 new Godot project files (scenes, scripts, resources, and config), without overwriting existing files.
 - `regen_device_publish_github_release`: upload a build from `builds/` to a GitHub Release and publish it after local confirmation.
+- `regen_device_blender_task`: use fixed Blender operations for scene setup, model import, animation, rendering, and GLB export.
 - `regen_device_engine_task`: run a fixed Godot operation (`version`, `import`, `validate`, `smoke_test`, `export_debug`, `export_release`) after local terminal confirmation.
 - `regen_device_asset_import`: download GLB/GLTF/FBX/OBJ models, animated GLB/GLTF/FBX files, textures, or audio into a project asset folder after host allowlisting and local confirmation.
 - `regen_device_job_status`: retrieve the result of an operation.
@@ -28,19 +29,33 @@ Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent.
 
 ## Run the agent on Android / Termux
 
-Requirements: Node.js 20 or newer and a local project folder. The agent is a standalone file, so a full Godot repository clone is not required.
+Requirements: Node.js 20 or newer and a local project folder. The agent uses a small set of adjacent modules. Install them with the supplied Termux installer; a full Godot repository clone is not required.
 
 In Termux, check `node -v` first. Then run:
 
 ```sh
 mkdir -p "$HOME/ReGenProjects/MyGame"
-curl -fL "https://raw.githubusercontent.com/cezii-pixel/ReGen-Godot-/feature/game-pipeline-v1/tools/regen-mcp/agent.mjs" -o "$HOME/regen-agent.mjs"
-REGEN_WORKSPACE_ROOT="$HOME/ReGenProjects/MyGame" REGEN_DEVICE_LABEL="Android Termux" REGEN_ASSET_HOSTS="your-asset-cdn.example" REGEN_GITHUB_REPO="owner/repository" node "$HOME/regen-agent.mjs"
+curl -fL "https://raw.githubusercontent.com/cezii-pixel/ReGen-Godot-/feature/game-pipeline-v1/tools/regen-mcp/install-termux.sh" -o "$HOME/regen-install.sh"
+sh "$HOME/regen-install.sh"
+REGEN_WORKSPACE_ROOT="$HOME/ReGenProjects/MyGame" REGEN_DEVICE_LABEL="Android Termux" node "$HOME/.local/share/regen-agent/agent.mjs"
 ```
 
-Replace the example project folder with the actual folder you want ReGen MCP to access. If `curl` is not installed, install it with `pkg install curl`. The agent prints a one-time 24-character pairing code. Keep Termux running and enter that code with the `regen_pair_device` MCP tool in the same ChatGPT MCP session. After pairing, use workspace/list/read/write tools, `regen_device_create_project_files` for initial project scaffolding, `regen_device_asset_import` for model/animation assets, and `regen_device_engine_task` for validation and builds.
+Replace the example project folder with the actual folder you want ReGen MCP to access. If `curl` is not installed, install it with `pkg install curl`. The agent prints a one-time 24-character pairing code. Keep Termux running and enter that code with the `regen_pair_device` MCP tool in the same ChatGPT MCP session. After pairing, use workspace/list/read/write tools, `regen_device_create_project_files` for initial project scaffolding, `regen_device_asset_import` for model/animation assets, `regen_device_engine_task` for Godot validation and builds, and `regen_device_blender_task` for procedural scene setup, model import, turntable animation, preview rendering, and GLB export.
 
 The agent polls the relay over outbound HTTPS, so the device does not need a public IP address, inbound port forwarding, or a domain of its own. It stores its local device credential in `~/.regen-agent/device.json` with restrictive file permissions. Keep that file private. If pairing has been revoked, remove that file and restart the agent to create a new pairing.
+
+## Blender 3D and animation tasks
+
+Set `REGEN_BLENDER_BIN` if Blender is not available as `blender` in `PATH`. The Blender task runner uses `spawn()` with `shell: false` and a fixed operation map. It does not accept user-supplied Python or arbitrary commands. Supported operations:
+
+- `version`: report Blender version.
+- `setup_scene`: create a ground plane, camera, three area lights, and a world setup.
+- `import_asset`: import a regular GLB/GLTF/FBX/OBJ file from `assets/models/`.
+- `animate_turntable`: keyframe the selected object through a looping Z-axis turntable animation (24 to 600 frames).
+- `render_preview`: render a PNG to `builds/` (requires `setup_scene` first).
+- `export_glb`: export the current Blender scene to GLB under `builds/`.
+
+Each operation requires the operator to type `BLENDER` in the local terminal. The task runner reports process output and exit code. Blender must be installed locally; the MCP service does not install it or generate custom character meshes by itself.
 
 ## GitHub Release publishing
 
