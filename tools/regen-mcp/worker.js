@@ -92,6 +92,13 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
   },
   {
+    name: "regen_device_blender_task",
+    description: "Run fixed, locally approved Blender operations for a project: version, setup_scene (camera, lights, ground), import_asset (GLB/GLTF/FBX/OBJ from assets/models), animate_turntable (keyframes and looping interpolation), render_preview (PNG under builds/), and export_glb (under builds/). Requires Blender installed on the paired device. No user-supplied Python or arbitrary commands are executed.",
+    inputSchema: { type: "object", properties: { operation: { type: "string", enum: ["version", "setup_scene", "import_asset", "animate_turntable", "render_preview", "export_glb"] }, asset_path: { type: "string", maxLength: 240 }, output_path: { type: "string", maxLength: 240 }, frames: { type: "integer", minimum: 24, maximum: 600 } }, required: ["operation"], additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
+  },
+  {
     name: "regen_device_engine_task",
     description: "Run one fixed Godot CLI operation on the paired local project: version, import, validate, smoke_test, export_debug, or export_release. Every operation requires confirmation in the local terminal. No arbitrary shell commands are accepted.",
     inputSchema: { type: "object", properties: { operation: { type: "string", enum: ["version", "import", "validate", "smoke_test", "export_debug", "export_release"] }, preset: { type: "string", maxLength: 80 }, output: { type: "string", maxLength: 240 } }, required: ["operation"], additionalProperties: false },
@@ -329,6 +336,15 @@ async function handle(request, env) {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
         const queued = await relayCall(env, "/enqueue", { sessionId, command: { type: "asset_import", url: args.url, path: args.path } });
         return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "The device agent downloads from an allowlisted HTTPS host, displays the file hash, and waits for IMPORT confirmation.", next: "After the import completes, call regen_device_engine_task with operation=import to let Godot process the new asset." }), origin);
+      }
+      if (params.name === "regen_device_blender_task") {
+        if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
+        const command = { type: "blender_task", operation: args.operation };
+        if (args.asset_path !== undefined) command.asset_path = args.asset_path;
+        if (args.output_path !== undefined) command.output_path = args.output_path;
+        if (args.frames !== undefined) command.frames = args.frames;
+        const queued = await relayCall(env, "/enqueue", { sessionId, command });
+        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "The paired device requires the exact word BLENDER in its terminal. Only fixed Blender operations are available.", next: "Call regen_device_job_status after the Blender task completes." }), origin);
       }
       if (params.name === "regen_device_engine_task") {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
