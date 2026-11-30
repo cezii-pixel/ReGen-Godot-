@@ -8,7 +8,9 @@ test("2D starter creates a runnable scene and bounded movement demo", () => {
     "project.godot",
     "scenes/Main2D.tscn",
     "scripts/main_2d.gd",
-    "README-ReGen-Starter.md"
+    "README-ReGen-Starter.md",
+    "addons/regen_ai/plugin.cfg",
+    "addons/regen_ai/plugin.gd"
   ]);
   const project = files.find(file => file.path === "project.godot").content;
   const script = files.find(file => file.path === "scripts/main_2d.gd").content;
@@ -58,6 +60,22 @@ test("starter metadata preserves printable titles and selected targets", () => {
   assert.match(project, /config\/name="My <Game>"/);
   assert.match(readme, /- Target: android/);
   assert.match(readme, /- Perspective: 3d/);
+});
+
+test("starter includes the ReGen AI editor agent with local credentials and reviewed file patches", () => {
+  const files = createGameTemplate({ title: "Agent Test", perspective: "3d" });
+  const project = files.find(file => file.path === "project.godot").content;
+  const plugin = files.find(file => file.path === "addons/regen_ai/plugin.gd").content;
+  const config = files.find(file => file.path === "addons/regen_ai/plugin.cfg").content;
+  assert.match(project, /res:\/\/addons\/regen_ai\/plugin\.cfg/);
+  assert.match(config, /name="ReGen AI"/);
+  assert.match(plugin, /HTTPRequest\.new\(\)/);
+  assert.match(plugin, /user:\/\/regen_ai\.cfg/);
+  assert.match(plugin, /Review and apply file changes/);
+  assert.match(plugin, /_confirm_apply/);
+  assert.match(plugin, /\.regen-ai-backups/);
+  assert.match(plugin, /MAX_PATCH_FILES := 16/);
+  assert.match(plugin, /OpenAI-compatible endpoint/);
 });
 
 test("starter rejects invalid titles, perspective, and platform", () => {
