@@ -65,7 +65,7 @@ See [the ReGen core module](modules/regen_core/README.md), [the master work plan
 
 ## Contributing
 
-Contributions are welcome through focused pull requests. Before opening one, read [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, testing, code-style, security, and review requirements.
+Contributions are welcome through focused pull requests. Before opening one, read [ReGen contribution guide](docs/REGEN_CONTRIBUTING.md) and the upstream [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, testing, code-style, security, and review requirements.
 
 At minimum:
 
