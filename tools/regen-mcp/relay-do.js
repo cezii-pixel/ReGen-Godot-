@@ -59,8 +59,19 @@ export class ReGenRelay {
       const { sessionId, command } = body;
       const session = await this.storage.get("session:" + sessionId);
       if (!session) return json({ error: "No paired device in this MCP session. Pair first." }, 401);
-      if (!command || !["workspace", "list", "read", "write", "engine_task"].includes(command.type)) return json({ error: "Unsupported operation." }, 400);
+      if (!command || !["workspace", "list", "read", "write", "engine_task", "asset_import"].includes(command.type)) return json({ error: "Unsupported operation." }, 400);
       if (["list", "read", "write"].includes(command.type) && !validPath(command.path)) return json({ error: "Invalid workspace-relative path." }, 400);
+      if (command.type === "asset_import") {
+        if (typeof command.path !== "string" || command.path.length > 512 || command.path.startsWith("/") || command.path.includes("\\") || command.path.includes("\0")) return json({ error: "Invalid asset path." }, 400);
+        const parts = command.path.split("/");
+        const allowed = { models: [".glb", ".gltf", ".fbx", ".obj", ".mtl"], animations: [".glb", ".gltf", ".fbx"], textures: [".png", ".jpg", ".jpeg", ".webp", ".tga", ".exr"], audio: [".wav", ".ogg", ".mp3", ".flac"] };
+        const category = parts[1];
+        const extension = parts.at(-1).includes(".") ? "." + parts.at(-1).split(".").at(-1).toLowerCase() : "";
+        if (parts.length < 3 || parts[0] !== "assets" || parts.some(p => !p || p === "." || p === "..") || !allowed[category]?.includes(extension)) return json({ error: "Unsupported asset destination or extension." }, 400);
+        let source;
+        try { source = new URL(command.url); } catch { return json({ error: "Invalid asset URL." }, 400); }
+        if (source.protocol !== "https:" || source.username || source.password) return json({ error: "Only HTTPS asset URLs without embedded credentials are accepted." }, 400);
+      }
       if (command.type === "engine_task") {
         if (!["version", "import", "validate", "smoke_test", "export_debug", "export_release"].includes(command.operation)) return json({ error: "Unsupported Godot operation." }, 400);
         if (command.preset !== undefined && (typeof command.preset !== "string" || command.preset.length > 80)) return json({ error: "Invalid export preset." }, 400);
