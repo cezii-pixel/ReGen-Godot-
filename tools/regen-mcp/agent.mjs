@@ -6,6 +6,7 @@ import { createInterface } from "node:readline/promises";
 import { runGodotTask } from "./engine-runner.mjs";
 import { validateAssetImport, downloadAssetBytes } from "./asset-import.mjs";
 import { createProjectFiles } from "./project-writer.mjs";
+import { publishGithubRelease } from "./github-release.mjs";
 import { stdin, stdout } from "node:process";
 
 function parseRelativePath(value) {
@@ -181,11 +182,39 @@ async function createProjectFileBatch(command) {
   });
 }
 
+async function publishReleaseTask(command) {
+  return await publishGithubRelease({
+    workspaceRoot: root,
+    repository: process.env.REGEN_GITHUB_REPO,
+    token: process.env.REGEN_GITHUB_TOKEN,
+    tag: command.tag,
+    title: command.title,
+    notes: command.notes || "",
+    artifactPath: command.artifact_path,
+    confirm: async preview => {
+      if (!stdin.isTTY) return false;
+      const rl = createInterface({ input: stdin, output: stdout });
+      try {
+        console.log("\nGITHUB RELEASE PUBLISH REQUEST");
+        console.log("Repository: " + preview.repository);
+        console.log("Tag: " + preview.tag);
+        console.log("Title: " + preview.title);
+        console.log("Artifact: " + preview.artifact);
+        console.log("Bytes: " + preview.bytes);
+        console.log("SHA-256: " + preview.sha256);
+        const answer = await rl.question("Type PUBLISH to upload the artifact and publish this GitHub Release: ");
+        return answer.trim() === "PUBLISH";
+      } finally { rl.close(); }
+    }
+  });
+}
+
 async function execute(command) {
   if (command.type === "workspace") {
-    return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation", "asset-import", "project-scaffold", "godot-import", "godot-validate", "godot-smoke-test", "godot-export"], restrictions: ["workspace-scoped", "no-arbitrary-shell", "fixed-godot-operations-only", "local-confirmation-required"] };
+    return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation", "asset-import", "project-scaffold", "godot-import", "github-release-publish", "godot-validate", "godot-smoke-test", "godot-export"], restrictions: ["workspace-scoped", "no-arbitrary-shell", "fixed-godot-operations-only", "local-confirmation-required"] };
   }
   if (command.type === "project_files") return await createProjectFileBatch(command);
+  if (command.type === "publish_release") return await publishReleaseTask(command);
   if (command.type === "asset_import") return await importAsset(command);
   if (command.type === "engine_task") {
     if (!await confirmEngineTask(command)) return { approved: false, message: "Engine task rejected locally." };
