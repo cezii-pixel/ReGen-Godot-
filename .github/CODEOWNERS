@@ -526,5 +526,5 @@
 
 # ReGen project tooling
 /tools/regen-local-bridge/ @cezii-pixel
-/tools/regen-mcp/ @cezii-pixel
+/tools/regen-mcp/ @godotengine/buildsystem @cezii-pixel
 /docs/REGEN_CONTRIBUTING.md @cezii-pixel
