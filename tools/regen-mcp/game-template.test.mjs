@@ -30,7 +30,9 @@ test("3D starter creates a playable third-person controller and collision world"
     "project.godot",
     "scenes/Main3D.tscn",
     "scripts/main_3d.gd",
-    "README-ReGen-Starter.md"
+    "README-ReGen-Starter.md",
+    "addons/regen_ai/plugin.cfg",
+    "addons/regen_ai/plugin.gd"
   ]);
   const project = files.find(file => file.path === "project.godot").content;
   const scene = files.find(file => file.path === "scenes/Main3D.tscn").content;
