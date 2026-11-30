@@ -29,7 +29,21 @@ A typical editor build uses:
 scons platform=<platform> target=editor
 ```
 
-The exact toolchain and dependencies depend on the target platform. Android export templates require the Android SDK/NDK and Java toolchain described in the upstream documentation.
+The exact toolchain and dependencies depend on the target platform. Android editor builds use the Android SDK/NDK, JDK 17, SCons, and the repository Gradle task described in the upstream [Android compilation guide](https://docs.godotengine.org/en/latest/engine_details/development/compiling/compiling_for_android.html).
+
+## Android editor APK
+
+GitHub Actions builds the ReGen Android editor for ARM64 when relevant source files are pushed to `master` or a pull request is opened. The debug APK and SHA-256 checksum are published as the `regen-android-editor-arm64` workflow artifact. Open [Actions](https://github.com/cezii-pixel/ReGen-Godot-/actions/workflows/regen-android-apk.yml), select a successful run, and download its artifact. The APK is a debug-signed development build, not a Play Store release. It has not been declared device-verified until a physical installation and launch test is completed.
+
+To build locally after configuring the Android SDK and JDK 17:
+
+```sh
+scons platform=android target=editor arch=arm64 production=yes generate_android_binaries=yes -j2
+cd platform/android/java
+./gradlew --no-daemon generateGodotEditor
+```
+
+The editor APK is generated under `bin/android_editor_builds/`.
 
 ## Upstream and licensing
 
@@ -46,6 +60,7 @@ ReGen is an independent downstream project and is not the official Godot Engine 
 - ReGen splash screen and complete platform branding: pending.
 - First built-in ReGen module (`modules/regen_core`): integrated as a read-only runtime identity API.
 - Linux editor build and runtime smoke-test workflow: added; awaiting its first successful run.
+- Android editor APK workflow: added for ARM64; awaiting its first successful run and device validation.
 - ReGen-specific runtime architecture, renderer, and subsystem changes: planned as incremental milestones.
 
 See [the ReGen core module](modules/regen_core/README.md), [the master work plan](docs/MASTER_WORK_PLAN.md), and [the branding checklist](BRANDING.md) for implementation scope and verification status.
