@@ -216,7 +216,7 @@ func _physics_process(delta: float) -> void:
         player.velocity.z = move_toward(player.velocity.z, 0.0, MOVE_SPEED * 7.0 * delta)
 
     if not player.is_on_floor():
-        player.velocity += get_gravity() * delta
+        player.velocity += player.get_gravity() * delta
     elif Input.is_action_just_pressed("ui_accept"):
         player.velocity.y = JUMP_VELOCITY
 
