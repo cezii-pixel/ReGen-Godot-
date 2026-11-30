@@ -179,14 +179,15 @@ function capabilities() {
       "Locally confirmed text writes and reviewed multi-file project scaffolding",
       "Allowlisted HTTPS 3D model, animation, texture, and audio asset imports with local approval",
       "Allowlisted Godot CLI version, import, editor validation, headless smoke test, and debug/release export tasks",
+      "Fixed Blender scene setup, GLB/GLTF/FBX/OBJ import, turntable keyframe animation, PNG rendering, and GLB export",
       "Local terminal confirmation for every engine task",
       "Locally approved GitHub Release publishing with device-only credentials",
       "No arbitrary shell command interface"
     ],
     not_yet_implemented: [
       "Godot Editor GUI automation and live scene manipulation",
-      "Automated 3D asset generation inside the engine and Blender integration",
-      "Interactive visual playtesting and screenshot capture",
+      "AI mesh generation from text or images inside the engine; Blender is an optional external DCC executable and requires local installation",
+      "Automated game UI interaction, visual playtesting, and in-engine screenshot capture",
       "Automated crash triage and source patch/retest loop",
       "App-store and Steam distribution, package signing, and store metadata"
     ],
