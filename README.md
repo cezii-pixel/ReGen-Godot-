@@ -33,17 +33,15 @@ The exact toolchain and dependencies depend on the target platform. Android edit
 
 ## Android editor APK
 
-GitHub Actions builds the ReGen Android editor for ARM64 when relevant source files are pushed to `master` or a pull request is opened. The debug APK and SHA-256 checksum are published as the `regen-android-editor-arm64` workflow artifact. Open [Actions](https://github.com/cezii-pixel/ReGen-Godot-/actions/workflows/regen-android-apk.yml), select a successful run, and download its artifact. The APK is a debug-signed development build, not a Play Store release. It has not been declared device-verified until a physical installation and launch test is completed.
+GitHub Actions builds the ReGen Android editor for ARM64 when relevant source files are pushed to `master` or a pull request is opened. The Android editor APK and its SHA-256 checksum are published as the `regen-android-editor-arm64` workflow artifact. The matching Android debug and release export templates are published separately as `regen-android-export-templates-arm64`. Open [Actions](https://github.com/cezii-pixel/ReGen-Godot-/actions/workflows/regen-android-build.yml), select a successful run, and download the required artifact. The APK is a debug-signed development build, not a Play Store release. It has not been declared device-verified until a physical installation and launch test is completed.
 
 To build locally after configuring the Android SDK and JDK 17:
 
 ```sh
 scons platform=android target=editor arch=arm64 production=yes generate_android_binaries=yes -j2
-cd platform/android/java
-./gradlew --no-daemon generateGodotEditor
 ```
 
-The editor APK is generated under `bin/android_editor_builds/`.
+The editor APK is generated under `bin/android_editor_builds/`. The Android debug/release game export templates are generated as `bin/android_debug.apk` and `bin/android_release.apk`.
 
 ## Upstream and licensing
 
