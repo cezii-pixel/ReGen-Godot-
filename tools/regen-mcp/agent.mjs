@@ -157,7 +157,8 @@ async function execute(command) {
 const device = await loadOrPair();
 console.log("ReGen Agent connected to relay: " + relay);
 console.log("Workspace: " + root);
-console.log("Arbitrary shell commands are disabled. Fixed Godot tasks require local RUN confirmation.");\nconsole.log("Set REGEN_GODOT_BIN if the Godot editor executable is not available as `godot` in PATH.");
+console.log("Arbitrary shell commands are disabled. Fixed Godot tasks require local RUN confirmation.");
+console.log("Set REGEN_GODOT_BIN if the Godot editor executable is not available as `godot` in PATH.");
 while (true) {
   try {
     const { job } = await api("/device/poll", { deviceId: device.deviceId, tokenHash: sha256(device.token) });
