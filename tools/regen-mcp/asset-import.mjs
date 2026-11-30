@@ -24,7 +24,7 @@ export function validateAssetImport({ url, relativePath, allowedHosts = [] }) {
   let parsed;
   if (typeof url !== "string" || url.length > 8192) throw new Error("Asset URL is invalid or too long.");
   try { parsed = new URL(url); } catch { throw new Error("Asset URL is invalid."); }
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password || isIP(parsed.hostname) || parsed.hostname === "localhost" || parsed.hostname.endsWith(".localhost") || parsed.hostname.endsWith(".local") || parsed.hostname.endsWith(".internal")) {
+  if (parsed.protocol !== "https:" || (parsed.port && parsed.port !== "443") || parsed.username || parsed.password || isIP(parsed.hostname) || parsed.hostname === "localhost" || parsed.hostname.endsWith(".localhost") || parsed.hostname.endsWith(".local") || parsed.hostname.endsWith(".internal")) {
     throw new Error("Only public HTTPS asset URLs without embedded credentials are accepted.");
   }
   const host = parsed.hostname.toLowerCase();
