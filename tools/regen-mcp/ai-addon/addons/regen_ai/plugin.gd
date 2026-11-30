@@ -34,6 +34,8 @@ var local_ready := false
 func _enter_tree() -> void:
     local_runtime = LocalRuntime.new()
     model_manager = ModelManager.new()
+    model_manager.install_completed.connect(_on_model_install_completed)
+    model_manager.install_progress.connect(_on_model_install_progress)
     panel_root = _build_panel()
     add_control_to_bottom_panel(panel_root, "ReGen AI")
     http = HTTPRequest.new()
@@ -174,10 +176,21 @@ func _open_model_picker() -> void:
 
 
 func _on_model_selected(path: String) -> void:
-    _set_status("Installing local GGUF model...")
-    var result: Dictionary = model_manager.install_from_file(path)
+    if not model_manager.install_from_file(path):
+        _set_status("A model installation is already running.")
+        return
+    _set_status("Installing GGUF model in background. ReGen remains responsive.")
+
+
+func _on_model_install_progress(bytes_copied: int, total_bytes: int) -> void:
+    var copied_mb := float(bytes_copied) / 1048576.0
+    var total_mb := float(total_bytes) / 1048576.0
+    _set_status("Installing model: %.0f / %.0f MiB" % [copied_mb, total_mb])
+
+
+func _on_model_install_completed(result: Dictionary) -> void:
     if result.get("ok", false):
-        _set_status("Model installed and verified: " + str(result.get("sha256", "")).substr(0, 12))
+        _set_status("Model installed. SHA-256: " + str(result.get("sha256", "")).substr(0, 16))
     else:
         _set_status(str(result.get("error", "Model installation failed.")))
 
