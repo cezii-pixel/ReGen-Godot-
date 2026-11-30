@@ -1,13 +1,13 @@
 import path from "node:path";
 import os from "node:os";
-import { randomBytes, createHash } from "node:crypto";
+import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { mkdir, readFile, writeFile, readdir, lstat, realpath, open, rename, unlink } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 
 function parseRelativePath(value) {
   if (typeof value !== "string" || value.length === 0 || value.length > 512) throw new Error("A relative workspace path is required (max 512 characters).");
-  if (value.includes("\\\\") || value.includes("\\0") || value.startsWith("/")) throw new Error("Only forward-slash relative paths are allowed.");
+  if (value.includes(String.fromCharCode(92)) || value.includes(String.fromCharCode(0)) || value.startsWith("/")) throw new Error("Only forward-slash relative paths are allowed.");
   const parts = value.split("/");
   if (parts.some((part) => !part || part === "." || part === "..")) throw new Error("Empty, dot, and parent path segments are not allowed.");
   return parts;
@@ -67,7 +67,7 @@ async function loadOrPair() {
       if (check.ok) return saved;
     }
   } catch {}
-  const deviceId = crypto.randomUUID();
+  const deviceId = randomUUID();
   const token = randomBytes(32).toString("hex");
   const pairingCode = randomBytes(12).toString("hex");
   await api("/device/register", {
