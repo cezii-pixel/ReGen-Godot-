@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">ReGen Engine</title>
+  <defs>
+    <linearGradient id="regen" x1="28" y1="28" x2="222" y2="228" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#62D6E8"/>
+      <stop offset="1" stop-color="#3976D8"/>
+    </linearGradient>
+  </defs>
+  <path fill="#171B22" d="M48 24h91c49 0 79 25 79 68 0 31-17 53-46 63l43 77h-55l-37-69H96v69H48V24Zm48 42v56h39c22 0 34-10 34-28s-12-28-34-28H96Z"/>
+  <path fill="url(#regen)" d="M48 24h48v208H48z"/>
+  <path fill="#171B22" d="M153 24h31v42h-31z"/>
+</svg>
