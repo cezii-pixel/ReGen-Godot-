@@ -162,7 +162,7 @@ async function importAsset(command) {
 
 async function execute(command) {
   if (command.type === "workspace") {
-    return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation", "godot-import", "godot-validate", "godot-smoke-test", "godot-export"], restrictions: ["workspace-scoped", "no-arbitrary-shell", "fixed-godot-operations-only", "local-confirmation-required"] };
+    return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation", "asset-import", "godot-import", "godot-validate", "godot-smoke-test", "godot-export"], restrictions: ["workspace-scoped", "no-arbitrary-shell", "fixed-godot-operations-only", "local-confirmation-required"] };
   }
   if (command.type === "asset_import") return await importAsset(command);
   if (command.type === "engine_task") {
