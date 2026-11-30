@@ -13,41 +13,68 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
       - name: Check Worker health endpoint
         run: |
-          curl --fail --silent --show-error \
-            https://regen-engine-mcp.regen-engine.workers.dev/health \
-            | tee /tmp/health.json
-          node -e "const x=require('/tmp/health.json'); if(!x.ok || x.server.name!=='regen-engine-mcp') process.exit(1)"
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --retry-delay 3 \
+            --connect-timeout 15 --max-time 30 \
+            --user-agent "ReGen-MCP-CI/1.0 (+https://github.com/cezii-pixel/ReGen-Godot-)" \
+            https://regen-engine-mcp.regen-engine.workers.dev/health | tee /tmp/health.json
+          node -e "const x=require('/tmp/health.json'); if(!x.ok || x.server.name!=='regen-engine-mcp' || !x.protocols.includes('2025-11-25')) process.exit(1)"
 
       - name: Check MCP initialize
         run: |
-          curl --fail --silent --show-error -X POST \
-            -H 'content-type: application/json' \
-            --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"regen-ci","version":"1.0.0"}}}' \
-            https://regen-engine-mcp.regen-engine.workers.dev/mcp \
-            | tee /tmp/initialize.json
-          node -e "const x=require('/tmp/initialize.json'); if(x.result?.serverInfo?.name!=='regen-engine-mcp') process.exit(1)"
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --retry-delay 3 \
+            --connect-timeout 15 --max-time 30 \
+            --user-agent "ReGen-MCP-CI/1.0 (+https://github.com/cezii-pixel/ReGen-Godot-)" \
+            -X POST -H 'content-type: application/json' \
+            -H 'accept: application/json, text/event-stream' \
+            --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"regen-ci","version":"1.0.0"}}}' \
+            https://regen-engine-mcp.regen-engine.workers.dev/mcp | tee /tmp/initialize.json
+          node -e "const x=require('/tmp/initialize.json'); if(x.result?.protocolVersion!=='2025-11-25' || x.result?.serverInfo?.name!=='regen-engine-mcp') process.exit(1)"
 
       - name: Check MCP tool discovery
         run: |
-          curl --fail --silent --show-error -X POST \
-            -H 'content-type: application/json' \
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --retry-delay 3 \
+            --connect-timeout 15 --max-time 30 \
+            --user-agent "ReGen-MCP-CI/1.0 (+https://github.com/cezii-pixel/ReGen-Godot-)" \
+            -X POST -H 'content-type: application/json' \
+            -H 'accept: application/json, text/event-stream' \
+            -H 'MCP-Protocol-Version: 2025-11-25' \
             --data '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
-            https://regen-engine-mcp.regen-engine.workers.dev/mcp \
-            | tee /tmp/tools.json
+            https://regen-engine-mcp.regen-engine.workers.dev/mcp | tee /tmp/tools.json
           node -e "const x=require('/tmp/tools.json'); const n=(x.result?.tools||[]).map(t=>t.name); for(const t of ['regen_engine_info','regen_capabilities','regen_project_blueprint']) if(!n.includes(t)) process.exit(1)"
 
       - name: Check project blueprint tool
         run: |
-          curl --fail --silent --show-error -X POST \
-            -H 'content-type: application/json' \
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --retry-delay 3 \
+            --connect-timeout 15 --max-time 30 \
+            --user-agent "ReGen-MCP-CI/1.0 (+https://github.com/cezii-pixel/ReGen-Godot-)" \
+            -X POST -H 'content-type: application/json' \
+            -H 'accept: application/json, text/event-stream' \
+            -H 'MCP-Protocol-Version: 2025-11-25' \
             --data '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"regen_project_blueprint","arguments":{"title":"Smoke Test","genre":"Puzzle","platform":"desktop","description":"CI protocol check","perspective":"2d"}}}' \
-            https://regen-engine-mcp.regen-engine.workers.dev/mcp \
-            | tee /tmp/blueprint.json
+            https://regen-engine-mcp.regen-engine.workers.dev/mcp | tee /tmp/blueprint.json
           node -e "const x=require('/tmp/blueprint.json'); const t=x.result?.content?.[0]?.text||''; if(!t.includes('blueprint_only') || !t.includes('Main2D.tscn')) process.exit(1)"
+
+      - name: Check HTTP method and Origin protections
+        run: |
+          set -euo pipefail
+          code=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            --user-agent "ReGen-MCP-CI/1.0" \
+            -H 'accept: text/event-stream' \
+            https://regen-engine-mcp.regen-engine.workers.dev/mcp)
+          test "$code" = "405"
+          code=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            --user-agent "ReGen-MCP-CI/1.0" \
+            -H 'Origin: https://not-allowed.example' \
+            https://regen-engine-mcp.regen-engine.workers.dev/health)
+          test "$code" = "403"
