@@ -13,6 +13,7 @@ test("rejects unsafe paths, extensions, credentials and unapproved hosts", () =>
   assert.throws(() => validateAssetImport({ ...base, relativePath: "assets/models/../../escape.glb" }), /safe relative/);
   assert.throws(() => validateAssetImport({ ...base, relativePath: "assets/animations/model.obj" }), /extension/);
   assert.throws(() => validateAssetImport({ ...base, url: "http://cdn.example.org/model.glb", relativePath: "assets/models/model.glb" }), /HTTPS/);
+  assert.throws(() => validateAssetImport({ ...base, url: "https://127.0.0.1/model.glb", relativePath: "assets/models/model.glb" }), /HTTPS/);
   assert.throws(() => validateAssetImport({ ...base, url: "https://user:pass@cdn.example.org/model.glb", relativePath: "assets/models/model.glb" }), /HTTPS/);
   assert.throws(() => validateAssetImport({ ...base, allowedHosts: ["other.example"] , relativePath: "assets/models/model.glb" }), /REGEN_ASSET_HOSTS/);
 });
