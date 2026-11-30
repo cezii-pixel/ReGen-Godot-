@@ -1,6 +1,8 @@
 @tool
 extends EditorPlugin
 
+const LocalRuntime = preload("res://addons/regen_ai/local_runtime.gd")
+
 const CONFIG_PATH := "user://regen_ai.cfg"
 const MAX_CONTEXT_FILES := 18
 const MAX_CONTEXT_BYTES := 90000
@@ -8,7 +10,7 @@ const MAX_PATCH_FILES := 16
 const MAX_PATCH_BYTES := 900000
 const ALLOWED_EXTENSIONS := [".gd", ".tscn", ".tres", ".gdshader", ".gdshaderinc", ".cs", ".json", ".cfg", ".md", ".txt"]
 
-var local_runtime: ReGenLocalRuntime
+var local_runtime: LocalRuntime
 var http: HTTPRequest
 var panel_root: Control
 var endpoint_edit: LineEdit
@@ -56,7 +58,7 @@ func _build_panel() -> Control:
     var endpoint_row := HBoxContainer.new()
     endpoint_edit = LineEdit.new()
     endpoint_edit.placeholder_text = "Local inference endpoint"
-    endpoint_edit.text = ReGenLocalRuntime.SERVER_URL
+    endpoint_edit.text = LocalRuntime.SERVER_URL
     endpoint_edit.editable = false
     endpoint_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     endpoint_row.add_child(endpoint_edit)
@@ -80,7 +82,7 @@ func _build_panel() -> Control:
     var save_row := HBoxContainer.new()
     var save_button := Button.new()
     save_button.text = "Start local AI"
-    save_button.pressed.connect(_save_config)
+    save_button.pressed.connect(_start_local_ai)
     save_row.add_child(save_button)
     status_label = Label.new()
     status_label.text = "Not connected"
@@ -143,6 +145,13 @@ func _load_config() -> void:
     endpoint_edit.text = ReGenLocalRuntime.SERVER_URL
     model_edit.text = str(config.get_value("provider", "model", model_edit.text))
     key_edit.text = ""
+
+func _start_local_ai() -> void:
+    if not _save_config():
+        return
+    var result: Dictionary = local_runtime.start()
+    _set_status(str(result.get("message", result.get("error", "Local runtime unavailable."))))
+
 
 func _save_config() -> bool:
     var endpoint := endpoint_edit.text.strip_edges()
