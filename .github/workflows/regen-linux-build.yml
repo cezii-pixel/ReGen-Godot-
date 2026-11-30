@@ -54,25 +54,38 @@ jobs:
           lfs: true
           fetch-depth: 1
 
-      - name: Validate ReGen SVG branding assets
+      - name: Validate ReGen branding metadata and SVG assets
         run: |
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
 
-          assets = [
+          svg_assets = [
               Path('misc/logo/regen-mark.svg'),
               Path('misc/logo/logo.svg'),
               Path('misc/logo/logo_outlined.svg'),
               Path('misc/dist/linux/regen.svg'),
               Path('misc/dist/linux/hicolor/scalable/apps/regen.svg'),
               Path('editor/icons/Godot.svg'),
-              Path('misc/dist/linux/org.godotengine.Godot.appdata.xml'),
           ]
-          for asset in assets:
-              ET.parse(asset)
+          for asset in svg_assets:
+              root = ET.parse(asset).getroot()
+              assert root.tag.endswith('svg'), f'Not an SVG document: {asset}'
               print(f'SVG valid: {asset}')
+
+          appdata = ET.parse('misc/dist/linux/org.godotengine.Godot.appdata.xml').getroot()
+          assert appdata.tag == 'component'
+          assert appdata.findtext('name') == 'ReGen Engine'
+          assert appdata.findtext('project_license') == 'MIT'
+          print('AppStream metadata valid.')
           PY
+
+      - name: Validate Linux desktop entry
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends desktop-file-utils appstream
+          desktop-file-validate misc/dist/linux/org.godotengine.Godot.desktop
+          appstreamcli validate --no-net misc/dist/linux/org.godotengine.Godot.appdata.xml
 
       - name: Install system dependencies
         run: |
