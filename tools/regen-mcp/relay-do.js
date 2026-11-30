@@ -60,7 +60,13 @@ export class ReGenRelay {
       const session = await this.storage.get("session:" + sessionId);
       if (!session) return json({ error: "No paired device in this MCP session. Pair first." }, 401);
       if (!command || !["workspace", "list", "read", "write", "engine_task"].includes(command.type)) return json({ error: "Unsupported operation." }, 400);
-      if (["list", "read", "write"].includes(command.type) && !validPath(command.path)) return json({ error: "Invalid workspace-relative path." }, 400);\n      if (command.type === "engine_task") {\n        if (!["version", "import", "validate", "smoke_test", "export_debug", "export_release"].includes(command.operation)) return json({ error: "Unsupported Godot operation." }, 400);\n        if (command.preset !== undefined && (typeof command.preset !== "string" || command.preset.length > 80)) return json({ error: "Invalid export preset." }, 400);\n        if (command.output !== undefined && (typeof command.output !== "string" || command.output.length > 240)) return json({ error: "Invalid export output path." }, 400);\n        if (["export_debug", "export_release"].includes(command.operation) && (!command.preset || !command.output)) return json({ error: "Export requires preset and output." }, 400);\n      }
+      if (["list", "read", "write"].includes(command.type) && !validPath(command.path)) return json({ error: "Invalid workspace-relative path." }, 400);
+      if (command.type === "engine_task") {
+        if (!["version", "import", "validate", "smoke_test", "export_debug", "export_release"].includes(command.operation)) return json({ error: "Unsupported Godot operation." }, 400);
+        if (command.preset !== undefined && (typeof command.preset !== "string" || command.preset.length > 80)) return json({ error: "Invalid export preset." }, 400);
+        if (command.output !== undefined && (typeof command.output !== "string" || command.output.length > 240)) return json({ error: "Invalid export output path." }, 400);
+        if (["export_debug", "export_release"].includes(command.operation) && (!command.preset || !command.output)) return json({ error: "Export requires preset and output." }, 400);
+      }
       if (command.type === "write" && (typeof command.content !== "string" || command.content.length > 500_000)) return json({ error: "Write content is missing or too large." }, 413);
       const jobId = crypto.randomUUID();
       const key = "device:" + session.deviceId;
