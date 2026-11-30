@@ -76,3 +76,20 @@ test("one MCP session cannot inspect another device job", async () => {
   const other = await call(relay, "/status", { sessionId: randomUUID(), jobId: queued.body.jobId });
   assert.equal(other.status, 401);
 });
+
+test("fixed Godot tasks accept only allowlisted operations and valid export metadata", async () => {
+  const { relay, sessionId } = await setup();
+  const valid = await call(relay, "/enqueue", { sessionId, command: { type: "engine_task", operation: "smoke_test" } });
+  assert.equal(valid.status, 202);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "engine_task", operation: "shell" } })).status, 400);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "engine_task", operation: "export_release", preset: "Android" } })).status, 400);
+});
+
+test("asset imports require safe asset folders, supported extensions, and HTTPS", async () => {
+  const { relay, sessionId } = await setup();
+  const valid = await call(relay, "/enqueue", { sessionId, command: { type: "asset_import", url: "https://cdn.example.org/hero.glb?sig=redacted", path: "assets/models/hero.glb" } });
+  assert.equal(valid.status, 202);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "asset_import", url: "http://cdn.example.org/hero.glb", path: "assets/models/hero.glb" } })).status, 400);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "asset_import", url: "https://cdn.example.org/hero.glb", path: "assets/models/../../escape.glb" } })).status, 400);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "asset_import", url: "https://cdn.example.org/hero.obj", path: "assets/animations/hero.obj" } })).status, 400);
+});
