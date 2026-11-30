@@ -50,7 +50,7 @@ jobs:
             -H 'MCP-Protocol-Version: 2025-11-25' \
             --data '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
             https://regen-engine-mcp.regen-engine.workers.dev/mcp | tee /tmp/tools.json
-          node -e "const x=require('/tmp/tools.json'); const n=(x.result?.tools||[]).map(t=>t.name); for(const t of ['regen_engine_info','regen_capabilities','regen_project_blueprint']) if(!n.includes(t)) process.exit(1)"
+          node -e "const x=require('/tmp/tools.json'); const n=(x.result?.tools||[]).map(t=>t.name); for(const t of ['regen_engine_info','regen_capabilities','regen_project_blueprint','regen_pair_device','regen_device_workspace','regen_device_list','regen_device_read','regen_device_write','regen_device_job_status','regen_unpair_device']) if(!n.includes(t)) process.exit(1)"
 
       - name: Check project blueprint tool
         run: |
@@ -64,6 +64,61 @@ jobs:
             --data '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"regen_project_blueprint","arguments":{"title":"Smoke Test","genre":"Puzzle","platform":"desktop","description":"CI protocol check","perspective":"2d"}}}' \
             https://regen-engine-mcp.regen-engine.workers.dev/mcp | tee /tmp/blueprint.json
           node -e "const x=require('/tmp/blueprint.json'); const t=x.result?.content?.[0]?.text||''; if(!t.includes('blueprint_only') || !t.includes('Main2D.tscn')) process.exit(1)"
+
+
+      - name: Test live device pairing and relay roundtrip
+        env:
+          REGEN_MCP_URL: https://regen-engine-mcp.regen-engine.workers.dev
+        run: |
+          node --input-type=module <<'NODE'
+          import { randomBytes, randomUUID, createHash } from 'node:crypto';
+          const base = process.env.REGEN_MCP_URL;
+          const hash = (v) => createHash('sha256').update(v).digest('hex');
+          const deviceId = randomUUID();
+          const pairingCode = randomBytes(12).toString('hex');
+          const token = randomBytes(32).toString('hex');
+          const reg = await fetch(base + '/device/register', {
+            method: 'POST', headers: {'content-type':'application/json'},
+            body: JSON.stringify({deviceId, pairingHash:hash(pairingCode), tokenHash:hash(token), label:'GitHub CI relay test'})
+          });
+          if (reg.status !== 201) throw new Error('Device registration failed: ' + await reg.text());
+          const init = await fetch(base + '/mcp', {
+            method: 'POST',
+            headers: {'content-type':'application/json','accept':'application/json, text/event-stream'},
+            body: JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'regen-ci',version:'1.0'}}})
+          });
+          const session = init.headers.get('mcp-session-id');
+          if (!init.ok || !session) throw new Error('MCP session initialization failed.');
+          const call = async (id, name, args={}) => {
+            const r = await fetch(base + '/mcp', {
+              method:'POST',
+              headers:{'content-type':'application/json','accept':'application/json, text/event-stream','MCP-Protocol-Version':'2025-11-25','mcp-session-id':session},
+              body:JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}})
+            });
+            const j = await r.json();
+            if (j.error || j.result?.isError) throw new Error(JSON.stringify(j));
+            return JSON.parse(j.result.content[0].text);
+          };
+          const paired = await call(2,'regen_pair_device',{pairing_code:pairingCode});
+          if (!paired.paired) throw new Error('Pairing failed.');
+          const queued = await call(3,'regen_device_workspace');
+          if (!queued.job_id) throw new Error('Workspace job was not queued.');
+          const poll = await fetch(base + '/device/poll', {
+            method:'POST',headers:{'content-type':'application/json'},
+            body:JSON.stringify({deviceId,tokenHash:hash(token)})
+          });
+          const delivered = await poll.json();
+          if (!delivered.job || delivered.job.jobId !== queued.job_id) throw new Error('Queued job was not delivered to the paired agent.');
+          const complete = await fetch(base + '/device/result', {
+            method:'POST',headers:{'content-type':'application/json'},
+            body:JSON.stringify({deviceId,tokenHash:hash(token),jobId:queued.job_id,result:{workspace:'CI test',capabilities:['workspace']}})
+          });
+          if (!complete.ok) throw new Error('Device result submission failed: ' + await complete.text());
+          const status = await call(4,'regen_device_job_status',{job_id:queued.job_id});
+          if (status.status !== 'completed' || status.result?.workspace !== 'CI test') throw new Error('MCP could not read completed job result.');
+          await call(5,'regen_unpair_device');
+          console.log('Paired relay roundtrip passed.');
+          NODE
 
       - name: Check HTTP method and Origin protections
         run: |
