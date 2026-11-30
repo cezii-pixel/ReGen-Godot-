@@ -9,6 +9,7 @@
 #include "regen_runtime_info.h"
 
 #include "core/object/class_db.h"
+#include "core/string/ustring.h"
 #include "core/version.h"
 
 void ReGenRuntimeInfo::_bind_methods() {
@@ -23,7 +24,8 @@ String ReGenRuntimeInfo::get_product_name() const {
 }
 
 String ReGenRuntimeInfo::get_product_version() const {
-	return itos(GODOT_VERSION_MAJOR) + "." + itos(GODOT_VERSION_MINOR) + "." + itos(GODOT_VERSION_PATCH) + "-" + GODOT_VERSION_STATUS;
+	return itos(GODOT_VERSION_MAJOR) + "." + itos(GODOT_VERSION_MINOR) + "." + itos(GODOT_VERSION_PATCH) +
+			"-" + GODOT_VERSION_STATUS;
 }
 
 String ReGenRuntimeInfo::get_upstream_name() const {
