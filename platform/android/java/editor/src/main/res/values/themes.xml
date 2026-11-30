@@ -8,6 +8,9 @@
 	</style>
 
 	<style name="GodotEditorSplashScreenTheme" parent="Theme.SplashScreen.IconBackground">
+		<item name="windowSplashScreenAnimatedIcon">@drawable/regen_icon</item>
+		<item name="windowSplashScreenBackground">#080A0D</item>
+		<item name="windowSplashScreenIconBackgroundColor">#080A0D</item>
 		<!-- Set the theme of the Activity that directly follows your splash
 		screen. This is required. -->
 		<item name="postSplashScreenTheme">@style/GodotEditorTheme</item>
