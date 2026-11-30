@@ -59,8 +59,20 @@ export class ReGenRelay {
       const { sessionId, command } = body;
       const session = await this.storage.get("session:" + sessionId);
       if (!session) return json({ error: "No paired device in this MCP session. Pair first." }, 401);
-      if (!command || !["workspace", "list", "read", "write", "engine_task", "asset_import"].includes(command.type)) return json({ error: "Unsupported operation." }, 400);
+      if (!command || !["workspace", "list", "read", "write", "engine_task", "asset_import", "project_files"].includes(command.type)) return json({ error: "Unsupported operation." }, 400);
       if (["list", "read", "write"].includes(command.type) && !validPath(command.path)) return json({ error: "Invalid workspace-relative path." }, 400);
+      if (command.type === "project_files") {
+        if (!Array.isArray(command.files) || command.files.length < 1 || command.files.length > 40) return json({ error: "Project file batch must contain 1 to 40 files." }, 400);
+        const seen = new Set();
+        let totalBytes = 0;
+        for (const file of command.files) {
+          if (!file || typeof file.path !== "string" || !validPath(file.path) || typeof file.content !== "string" || file.content.length > 500_000 || file.content.includes("\0")) return json({ error: "Invalid project file entry." }, 400);
+          if (seen.has(file.path)) return json({ error: "Duplicate project file path." }, 400);
+          seen.add(file.path);
+          totalBytes += new TextEncoder().encode(file.content).length;
+          if (totalBytes > 1_000_000) return json({ error: "Project file batch exceeds 1 MiB." }, 413);
+        }
+      }
       if (command.type === "asset_import") {
         if (typeof command.path !== "string" || command.path.length > 512 || typeof command.url !== "string" || command.url.length > 8192 || command.path.startsWith("/") || command.path.includes("\\") || command.path.includes("\0")) return json({ error: "Invalid asset path." }, 400);
         const parts = command.path.split("/");
