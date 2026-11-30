@@ -246,7 +246,7 @@ async function runBlenderOperation(command) {
 }
 
 
-const AI_ADDON_REVISION = "4202e6ca165f00047b4bffa03e5b91b0c96d53f1";
+const AI_ADDON_REVISION = "ef52ee4fb5bfd3f3640a4519b9d6dcd3d9550367";
 
 async function installAiAddon(command) {
   if (command.revision !== AI_ADDON_REVISION) throw new Error("Untrusted ReGen AI addon revision.");
