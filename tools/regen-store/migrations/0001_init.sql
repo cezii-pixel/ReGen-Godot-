@@ -54,7 +54,7 @@ CREATE INDEX IF NOT EXISTS idx_assets_status_updated ON assets(status, updated_a
 CREATE INDEX IF NOT EXISTS idx_assets_publisher ON assets(publisher_id);
 CREATE INDEX IF NOT EXISTS idx_releases_asset ON releases(asset_id, created_at DESC);
 
-INSERT OR IGNORE INTO publishers (slug, name, verified) VALUES ('reg en-team', 'ReGen Team', 1);
+INSERT OR IGNORE INTO publishers (slug, name, verified) VALUES ('regen-team', 'ReGen Team', 1);
 INSERT OR IGNORE INTO tags (slug, display_name) VALUES
   ('3d', '3D'),
   ('2d', '2D'),
