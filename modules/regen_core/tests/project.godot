@@ -1,0 +1,9 @@
+config_version=5
+
+[application]
+
+config/name="ReGen Core Module Smoke Test"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
