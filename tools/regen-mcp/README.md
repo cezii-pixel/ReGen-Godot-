@@ -50,16 +50,18 @@ The agent polls the relay over outbound HTTPS, so the device does not need a pub
 
 ## ReGen AI project agent
 
-New starter projects include a bottom-panel editor addon named **ReGen AI**. Existing projects can install it with `regen_device_install_ai_addon`; the paired local agent backs up replaced files and requires the operator to type `INSTALL`.
+New starter projects include a bottom-panel editor addon named **ReGen AI**. Existing projects can install it with `regen_device_install_ai_addon`.
 
-The first agent release supports:
-- Project-aware planning using a bounded snapshot of project files.
-- Generating and iterating on GDScript, C#, scenes, resources, shaders, UI and gameplay systems.
-- Procedural 3D scene/model construction and AnimationPlayer-based animation resources authored as Godot text resources.
-- Reviewed file patches: the proposed paths and source are shown in the editor, existing files are backed up, and nothing is applied until the user confirms.
-- OpenAI-compatible chat-completions endpoints, including a hosted provider or a local model server such as Ollama. Configure the full endpoint URL, model ID and optional API key in the dock. Credentials are stored in the editor's local `user://regen_ai.cfg`, not in the game project or source repository.
+The dock now supports an end-to-end, checkpointed production mode:
+- One natural-language game brief starts an eight-stage workflow: playable vertical slice, gameplay/combat systems, world/quests/NPCs, character progression and forms, animation/VFX/audio, UI/save/economy, mobile optimization, then QA and Android export readiness.
+- A local GGUF model generates complete Godot scripts, scenes, resources, shaders, procedural geometry, gameplay logic and AnimationPlayer/AnimationTree data in bounded patches.
+- The optional Autopilot applies batches, backs up existing files, rolls back a failed file transaction, validates generated Godot resources, feeds parse/load errors into a repair batch, and continues only after the current milestone passes its checks. It is capped at 48 batches per session.
+- The dock can search ReGen Store by package kind and category. Store results are fed back into the next AI prompt with publisher, category, license and delivery status.
+- Desktop users can select a compatible local `llama-server` executable; Android builds bundle the arm64 llama.cpp server. A GGUF model is still selected and installed separately.
 
-This is an extensible foundation, not a promise of one-click AAA production. The current dock does not generate binary GLB/FBX character models by itself, run Blender jobs, operate the game UI autonomously, or guarantee production-grade performance and quality. Those capabilities need dedicated asset-provider integrations, the local Blender/Godot pipeline, repeated playtesting, profiling and human art direction. A model provider may charge for usage; a local model avoids per-request API billing but needs compatible hardware and sufficient memory.
+The Store separates **Plugins**, **Assets** and **Project templates**, with categories such as 3D, 2D, Animation, Audio, Characters, Environments, Materials, Shaders, VFX, UI, AI, Tools, Gameplay, Physics, Networking, Terrain, Vegetation, Fonts, Importers, Navigation, Multiplayer, Procedural Generation, Particles, Lighting and World Building.
+
+**Important boundaries:** Store search currently returns catalog metadata only. Package download/install is unavailable until the account's R2 package storage is enabled and populated. If no suitable package exists, ReGen AI can create procedural Godot alternatives where feasible. The local text model does not independently create professional binary GLB/FBX/WAV/PNG files; the paired MCP agent has separate Blender and asset-import tools that require the relevant local software, allowlisted sources and operator confirmation. APK/AAB export also requires a working Godot export runner, Android export templates and release signing configuration for a distributable AAB. Generation completion is not proof of a tested release build.
 
 ## Blender 3D and animation tasks
 
