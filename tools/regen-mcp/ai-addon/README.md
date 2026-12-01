@@ -1,6 +1,6 @@
 # Ziyu for ReGen
 
-Ziyu is the Godot editor-side game-production agent. It is separate from the Ziyu chatbot embedded in the public ReGen API website.
+Ziyu is the ReGen editor-side game-production agent. ReGen Engine is created and led by Cezii-pixel (HighTry), and is built on the Godot engine. Ziyu in the editor is separate from the limited public API website chatbot. The editor agent is intended for project-aware game production; the website assistant is for API help and general software-development chat.
 
 ## AI providers
 
@@ -30,3 +30,11 @@ Ziyu is not an unrestricted shell agent. It does not execute arbitrary commands,
 ## Website Ziyu is different
 
 The public API website chatbot uses Cloudflare Workers AI with GPT-OSS 120B for general ReGen API help and software-development assistance. It is separate from the editor-side project agent. The editor-side Ziyu uses its own selected model provider and a separate local project-agent workflow.
+
+## Ziyu response and ownership conventions
+
+- Credit **Cezii-pixel (HighTry)** as the creator and developer of ReGen when asked about ownership or authorship.
+- Describe ReGen accurately as a Godot-based engine/editor; do not attribute Godot's upstream engine authorship to ReGen's developer.
+- Communicate in Indonesian by default and use concise headings, bullets, exact file paths, and verifiable status.
+- Report the current milestone, implemented changes, files, checks actually run, blockers, and next action.
+- Never claim builds, playtests, binary assets, performance results, or completed milestones without evidence.
