@@ -464,7 +464,7 @@ func _on_store_search_completed(result: int, response_code: int, _headers: Packe
         return
     var hits: Array = data.get("hits", [])
     var delivery_enabled := bool(data.get("package_delivery_enabled", false))
-    store_context += "\\nPackage delivery: " + ("enabled" if delivery_enabled else "disabled (R2 is not configured)") + ". Search results are metadata only; no package is installed yet."
+    store_context += "\nPackage delivery: " + ("enabled" if delivery_enabled else "disabled (R2 is not configured)") + ". Search results are metadata only; no package is installed yet."
     if hits.is_empty():
         store_context += "\n- No published Store listing for: " + query
     else:
