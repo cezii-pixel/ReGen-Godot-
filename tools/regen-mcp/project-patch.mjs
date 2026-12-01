@@ -126,7 +126,6 @@ export async function applyProjectPatch({ workspaceRoot, patches, confirm }) {
   const backupRoot = path.join(root, ".regen-agent", "backups", backupId);
   const staged = [];
   const applied = [];
-  const createdDirectories = [];
   try {
     for (const item of normalized) {
       const parentParts = item.parts.slice(0, -1);
@@ -136,6 +135,8 @@ export async function applyProjectPatch({ workspaceRoot, patches, confirm }) {
       if (item.original === null && current) throw new Error("Refusing to overwrite a file created after preview: " + item.path);
       if (item.original !== null && !current) throw new Error("Patch target disappeared after preview: " + item.path);
       if (item.original !== null) {
+        const currentBytes = await readFile(item.destination);
+        if (digest(currentBytes) !== item.previousHash) throw new Error("Patch target changed after preview: " + item.path);
         const backupParts = item.parts.slice(0, -1);
         const backupParent = await ensureDirectory(root, [".regen-agent", "backups", backupId, ...backupParts]);
         const backupPath = path.join(backupParent, item.parts.at(-1));
