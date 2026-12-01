@@ -1178,6 +1178,22 @@ func _build_agent_tool_specs() -> Array:
                 "description": "Inspect common transform, visibility, physics, camera, mesh and animation properties of a node in the active scene. Read-only.",
                 "parameters": {"type": "object", "properties": {"path": {"type": "string", "description": "Node path relative to the active scene root, for example Player/Camera3D. Use . for the root."}}, "required": ["path"]}
             }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "list_project_assets",
+                "description": "List project assets such as 3D models, textures, audio, fonts, scenes, materials and shaders. Read-only.",
+                "parameters": {"type": "object", "properties": {"category": {"type": "string", "enum": ["all", "models", "textures", "audio", "scenes", "materials", "shaders", "fonts"]}, "limit": {"type": "integer", "minimum": 1, "maximum": 100}}, "required": []}
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "inspect_resource",
+                "description": "Load and inspect a project resource's safe metadata and selected properties. Read-only. Use for .tres, .tscn, imported models, textures, audio and materials.",
+                "parameters": {"type": "object", "properties": {"path": {"type": "string", "description": "Project-relative resource path, for example materials/hero.tres"}}, "required": ["path"]}
+            }
         }
     ]
 
@@ -1280,8 +1296,82 @@ func _execute_agent_tool(tool_name: String, arguments: Dictionary) -> Dictionary
             for group_name in target.get_groups():
                 groups.append(str(group_name))
             return {"ok": true, "path": requested_path, "node_type": target.get_class(), "properties": available, "groups": groups}
+        "list_project_assets":
+            var category := str(arguments.get("category", "all")).to_lower()
+            var limit := clampi(int(arguments.get("limit", 80)), 1, 100)
+            var assets: Array[Dictionary] = []
+            _scan_project_assets("res://", assets, category, limit)
+            return {"ok": true, "count": assets.size(), "assets": assets}
+        "inspect_resource":
+            var raw_resource_path := str(arguments.get("path", "")).strip_edges()
+            var resource_path := raw_resource_path if raw_resource_path.begins_with("res://") else "res://" + raw_resource_path
+            if not _is_inspectable_resource_path(resource_path):
+                return {"ok": false, "error": "Resource path is outside the allowed inspection scope."}
+            if not ResourceLoader.exists(resource_path):
+                return {"ok": false, "error": "Resource does not exist or is not imported yet."}
+            var inspected_resource := ResourceLoader.load(resource_path)
+            if inspected_resource == null:
+                return {"ok": false, "error": "Godot could not load this resource."}
+            var safe_resource_properties := ["resource_name", "resource_local_to_scene", "width", "height", "size", "format", "lossy_quality", "loop", "loop_mode", "volume_db", "pitch_scale", "albedo_color", "metallic", "roughness", "emission", "energy", "attenuation", "surface_count", "blend_shape_mode", "render_priority", "cull_mode", "shading_mode", "transparency"]
+            var resource_values: Dictionary = {}
+            for property_info in inspected_resource.get_property_list():
+                var property_name := str(property_info.get("name", ""))
+                if property_name not in safe_resource_properties:
+                    continue
+                var property_value: Variant = inspected_resource.get(property_name)
+                if property_value is Resource:
+                    var nested_resource: Resource = property_value
+                    resource_values[property_name] = nested_resource.resource_path if not nested_resource.resource_path.is_empty() else nested_resource.get_class()
+                elif property_value is String or property_value is StringName or property_value is bool or property_value is int or property_value is float or property_value is Vector2 or property_value is Vector2i or property_value is Vector3 or property_value is Vector3i or property_value is Color:
+                    resource_values[property_name] = str(property_value)
+            return {"ok": true, "path": resource_path.trim_prefix("res://"), "resource_type": inspected_resource.get_class(), "properties": resource_values}
         _:
             return {"ok": false, "error": "Tool is not available in this ReGen agent."}
+
+
+func _is_inspectable_resource_path(path: String) -> bool:
+    if not path.begins_with("res://") or path.contains("..") or path.contains("\\") or path.contains("/.") or path.contains("://"):
+        return false
+    var extension := path.get_extension().to_lower()
+    return extension in ["tres", "tscn", "material", "mesh", "glb", "gltf", "obj", "fbx", "png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3", "ttf", "otf", "gdshader"]
+
+
+func _scan_project_assets(directory: String, output: Array[Dictionary], category: String, limit: int) -> void:
+    if output.size() >= limit:
+        return
+    var dir := DirAccess.open(directory)
+    if dir == null:
+        return
+    dir.list_dir_begin()
+    var entry := dir.get_next()
+    while not entry.is_empty() and output.size() < limit:
+        if entry.begins_with(".") or entry in [".git", ".godot", ".import", ".regen-ai-backups"]:
+            entry = dir.get_next()
+            continue
+        var full_path := directory.path_join(entry)
+        if dir.current_is_dir():
+            _scan_project_assets(full_path, output, category, limit)
+        else:
+            var extension := full_path.get_extension().to_lower()
+            var asset_category := ""
+            if extension in ["glb", "gltf", "obj", "fbx", "dae", "blend"]:
+                asset_category = "models"
+            elif extension in ["png", "jpg", "jpeg", "webp", "svg", "tga", "exr", "hdr"]:
+                asset_category = "textures"
+            elif extension in ["wav", "ogg", "mp3", "flac"]:
+                asset_category = "audio"
+            elif extension in ["tscn", "scn"]:
+                asset_category = "scenes"
+            elif extension in ["tres", "res", "material", "mesh"]:
+                asset_category = "materials"
+            elif extension in ["gdshader", "gdshaderinc"]:
+                asset_category = "shaders"
+            elif extension in ["ttf", "otf", "woff", "woff2"]:
+                asset_category = "fonts"
+            if not asset_category.is_empty() and (category == "all" or category == asset_category):
+                output.append({"path": full_path.trim_prefix("res://"), "category": asset_category, "extension": extension})
+        entry = dir.get_next()
+    dir.list_dir_end()
 
 
 func _append_agent_scene_nodes(node: Node, parent_path: String, output: Array[Dictionary], depth: int) -> void:
