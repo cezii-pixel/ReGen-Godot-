@@ -43,6 +43,8 @@ var store_search_auto := false
 var panel_root: Control
 var endpoint_edit: LineEdit
 var model_edit: LineEdit
+var provider_option: OptionButton
+var api_key_edit: LineEdit
 var prompt_edit: TextEdit
 var transcript: RichTextLabel
 var preview_edit: TextEdit
@@ -130,21 +132,34 @@ func _build_panel() -> Control:
 
     var endpoint_row := HBoxContainer.new()
     endpoint_edit = LineEdit.new()
-    endpoint_edit.placeholder_text = "Local inference endpoint"
-    endpoint_edit.text = LocalRuntime.SERVER_URL
-    endpoint_edit.editable = false
+    endpoint_edit.placeholder_text = "OpenRouter API base URL or local endpoint"
+    endpoint_edit.text = "https://openrouter.ai/api/v1"
+    endpoint_edit.editable = true
     endpoint_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     endpoint_row.add_child(endpoint_edit)
     root.add_child(endpoint_row)
 
+    provider_option = OptionButton.new()
+    provider_option.add_item("Local GGUF (offline)")
+    provider_option.add_item("OpenRouter (cloud model)")
+    provider_option.select(1)
+    provider_option.item_selected.connect(_on_provider_selected)
+    provider_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    root.add_child(provider_option)
+
     var credentials := HBoxContainer.new()
     model_edit = LineEdit.new()
     model_edit.placeholder_text = "Model ID"
-    model_edit.text = "local-model"
-    model_edit.editable = false
+    model_edit.text = "anthropic/claude-opus-5.5"
     model_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     credentials.add_child(model_edit)
     root.add_child(credentials)
+
+    api_key_edit = LineEdit.new()
+    api_key_edit.placeholder_text = "OpenRouter API key (kept in memory only)"
+    api_key_edit.secret = true
+    api_key_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    root.add_child(api_key_edit)
 
     var model_row := HBoxContainer.new()
     var install_model_button := Button.new()
@@ -157,8 +172,8 @@ func _build_panel() -> Control:
         runtime_button.pressed.connect(_open_runtime_picker)
         model_row.add_child(runtime_button)
     var save_button := Button.new()
-    save_button.text = "Start local AI"
-    save_button.pressed.connect(_start_local_ai)
+    save_button.text = "Connect / Start selected AI"
+    save_button.pressed.connect(_connect_selected_provider)
     model_row.add_child(save_button)
     root.add_child(model_row)
 
@@ -273,7 +288,7 @@ func _build_panel() -> Control:
     root.add_child(apply_button)
 
     var note := Label.new()
-    note.text = "AI inference stays local. Store lookup sends search terms only; prompts and project files remain on this device."
+    note.text = "Cloud mode sends prompts and selected project context to the model provider. API keys are not saved. Local GGUF mode stays on-device."
     note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     note.add_theme_color_override("font_color", Color(0.68, 0.72, 0.78))
     root.add_child(note)
@@ -386,8 +401,11 @@ func _load_config() -> void:
     var config := ConfigFile.new()
     if config.load(CONFIG_PATH) != OK:
         return
-    endpoint_edit.text = LocalRuntime.SERVER_URL
-    model_edit.text = str(config.get_value("provider", "model", model_edit.text))
+    var saved_provider := int(config.get_value("provider", "mode", 1))
+    provider_option.select(clampi(saved_provider, 0, 1))
+    endpoint_edit.text = str(config.get_value("provider", "endpoint", "https://openrouter.ai/api/v1"))
+    model_edit.text = str(config.get_value("provider", "model", "anthropic/claude-opus-5.5"))
+    _on_provider_selected(provider_option.selected)
     production_goal = str(config.get_value("production", "goal", ""))
     production_active = bool(config.get_value("production", "active", false))
     production_complete = bool(config.get_value("production", "complete", false))
@@ -403,6 +421,37 @@ func _load_config() -> void:
     else:
         production_stage = str(config.get_value("production", "stage", ""))
     _update_production_controls()
+
+func _on_provider_selected(index: int) -> void:
+    var cloud_mode := index == 1
+    if cloud_mode:
+        if endpoint_edit.text.strip_edges().is_empty() or endpoint_edit.text == LocalRuntime.SERVER_URL:
+            endpoint_edit.text = "https://openrouter.ai/api/v1"
+        if model_edit.text.strip_edges().is_empty() or model_edit.text == "local-model":
+            model_edit.text = "anthropic/claude-opus-5.5"
+        api_key_edit.visible = true
+    else:
+        endpoint_edit.text = LocalRuntime.SERVER_URL
+        if model_edit.text.strip_edges().is_empty() or model_edit.text.begins_with("anthropic/"):
+            model_edit.text = "local-model"
+        api_key_edit.visible = false
+
+
+func _connect_selected_provider() -> void:
+    if provider_option.selected == 1:
+        var key := api_key_edit.text.strip_edges()
+        if key.is_empty():
+            key = OS.get_environment("OPENROUTER_API_KEY").strip_edges()
+        if key.is_empty():
+            _set_status("Enter an OpenRouter API key. It is kept in memory and not saved in project files.")
+            return
+        if not _save_config():
+            return
+        local_ready = true
+        _set_status("Cloud model ready for requests: " + model_edit.text.strip_edges())
+        return
+    _start_local_ai()
+
 
 func _start_local_ai() -> void:
     if not _save_config():
@@ -420,11 +469,20 @@ func _start_local_ai() -> void:
 
 func _save_config() -> bool:
     var endpoint := endpoint_edit.text.strip_edges()
-    if endpoint != LocalRuntime.SERVER_URL:
-        _set_status("ReGen AI only accepts its local loopback runtime.")
+    var cloud_mode := provider_option != null and provider_option.selected == 1
+    if cloud_mode:
+        if not endpoint.begins_with("https://") or not endpoint.contains("openrouter.ai"):
+            _set_status("OpenRouter mode requires its HTTPS API base URL.")
+            return false
+        if model_edit.text.strip_edges().is_empty():
+            _set_status("Enter a model ID.")
+            return false
+    elif endpoint != LocalRuntime.SERVER_URL:
+        _set_status("Local mode only accepts its loopback runtime.")
         return false
     var config := ConfigFile.new()
     config.load(CONFIG_PATH)
+    config.set_value("provider", "mode", 1 if cloud_mode else 0)
     config.set_value("provider", "endpoint", endpoint)
     config.set_value("provider", "model", model_edit.text.strip_edges())
     var error := config.save(CONFIG_PATH)
@@ -584,10 +642,17 @@ func _submit(mode: String) -> void:
     elif task.is_empty():
         _set_status("Describe the game or feature you want to build.")
         return
-    if model_edit.text.strip_edges().is_empty():
-        _set_status("Local model profile is missing.")
+    var cloud_mode := provider_option != null and provider_option.selected == 1
+    var api_key := api_key_edit.text.strip_edges()
+    if cloud_mode and api_key.is_empty():
+        api_key = OS.get_environment("OPENROUTER_API_KEY").strip_edges()
+    if cloud_mode and api_key.is_empty():
+        _set_status("OpenRouter API key is required. It is not stored by this plugin.")
         return
-    if not local_ready:
+    if model_edit.text.strip_edges().is_empty():
+        _set_status("Model ID is missing.")
+        return
+    if not cloud_mode and not local_ready:
         pending_mode_after_local_ready = mode
         _start_local_ai()
         _set_status("Local model is starting. The queued request will start automatically when it is ready.")
@@ -630,6 +695,7 @@ func _submit(mode: String) -> void:
     var payload := {
         "model": model_edit.text.strip_edges(),
         "temperature": 0.2,
+        "max_tokens": 16000,
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt}
@@ -637,10 +703,18 @@ func _submit(mode: String) -> void:
     }
     var headers := PackedStringArray(["Content-Type: application/json"])
     var url := endpoint_edit.text.strip_edges()
+    if cloud_mode:
+        headers.append("Authorization: Bearer " + api_key)
+        headers.append("HTTP-Referer: https://regen-engine.workers.dev")
+        headers.append("X-Title: ReGen Engine Ziyu")
+        if url.ends_with("/"):
+            url = url.trim_suffix("/")
+        if not url.ends_with("/chat/completions"):
+            url += "/chat/completions"
     busy = true
     apply_button.disabled = true
     _update_production_controls()
-    _set_status("Local AI is planning the next production milestone...")
+    _set_status(("Cloud model " if cloud_mode else "Local model ") + model_edit.text.strip_edges() + " is planning the next production milestone...")
     transcript.append_text("\n\n[b]You[/b]\n" + task.c_escape())
     var error := http.request(url, headers, HTTPClient.METHOD_POST, JSON.stringify(payload))
     if error != OK:
@@ -868,9 +942,9 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
     busy = false
     if result != HTTPRequest.RESULT_SUCCESS:
         if active_mode.begins_with("production_"):
-            _pause_production_autopilot("Autopilot paused because the local AI request failed.")
+            _pause_production_autopilot("Autopilot paused because the selected AI provider request failed.")
         else:
-            _set_status("Network request failed. Check endpoint, internet and TLS.")
+            _set_status("AI provider request failed. Check API key, endpoint, internet and TLS.")
         return
     var response: Variant = JSON.parse_string(body.get_string_from_utf8())
     if response_code < 200 or response_code >= 300:
