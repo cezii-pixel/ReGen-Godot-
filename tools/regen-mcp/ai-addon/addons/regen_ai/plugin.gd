@@ -93,7 +93,7 @@ func _enter_tree() -> void:
     panel_root = _build_panel()
     add_control_to_bottom_panel(panel_root, AI_NAME)
     http = HTTPRequest.new()
-    http.timeout = 180.0
+    http.timeout = 120.0
     add_child(http)
     http.request_completed.connect(_on_request_completed)
     store_http = HTTPRequest.new()
@@ -105,7 +105,7 @@ func _enter_tree() -> void:
     add_child(health_http)
     health_http.request_completed.connect(_on_health_completed)
     provider_test_http = HTTPRequest.new()
-    provider_test_http.timeout = 25.0
+    provider_test_http.timeout = 45.0
     add_child(provider_test_http)
     provider_test_http.request_completed.connect(_on_provider_test_completed)
     health_timer = Timer.new()
@@ -501,7 +501,7 @@ func _test_cloud_connection() -> void:
     var test_payload := {
         "model": model_edit.text.strip_edges(),
         "temperature": 0,
-        "max_tokens": 8,
+        "max_tokens": 64,
         "messages": [
             {"role": "system", "content": "Reply with OK only."},
             {"role": "user", "content": "Connection test."}
@@ -775,8 +775,6 @@ func _submit(mode: String) -> void:
     pending_production_stage_complete = false
     pending_production_complete = false
     var context := _collect_project_context(task)
-    if not store_context.is_empty():
-        context += "\n\nREGEN STORE SEARCH RESULTS (metadata only):\n" + store_context
     var system_prompt := _build_system_prompt(mode)
     var user_prompt := "USER TASK:\n" + task + "\n\nPROJECT CONTEXT (bounded text snapshot):\n" + context
     if not store_context.is_empty():
@@ -1022,6 +1020,7 @@ func _is_allowed_path(path: String) -> bool:
     return extension in ALLOWED_EXTENSIONS
 
 func _send_agent_request() -> void:
+    busy = true
     var payload := {
         "model": model_edit.text.strip_edges(),
         "temperature": 0.2,
@@ -1080,6 +1079,14 @@ func _build_agent_tool_specs() -> Array:
                 "name": "inspect_project_settings",
                 "description": "Read project name, main scene, autoloads and configured input actions. Read-only.",
                 "parameters": {"type": "object", "properties": {}, "required": []}
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "inspect_node_properties",
+                "description": "Inspect common transform, visibility, physics, camera, mesh and animation properties of a node in the active scene. Read-only.",
+                "parameters": {"type": "object", "properties": {"path": {"type": "string", "description": "Node path relative to the active scene root, for example Player/Camera3D. Use . for the root."}}, "required": ["path"]}
             }
         }
     ]
@@ -1159,6 +1166,30 @@ func _execute_agent_tool(tool_name: String, arguments: Dictionary) -> Dictionary
                 "autoloads": autoloads,
                 "input_actions": input_actions
             }
+        "inspect_node_properties":
+            var scene_root := EditorInterface.get_edited_scene_root()
+            if scene_root == null:
+                return {"ok": false, "error": "No scene is currently open."}
+            var requested_path := str(arguments.get("path", ".")).strip_edges()
+            var target: Node = scene_root if requested_path in ["", "."] or requested_path == str(scene_root.name) else scene_root.get_node_or_null(NodePath(requested_path))
+            if target == null:
+                return {"ok": false, "error": "The requested node path does not exist in the active scene."}
+            var safe_names := ["position", "rotation", "rotation_degrees", "scale", "global_position", "global_rotation", "global_rotation_degrees", "visible", "process_mode", "collision_layer", "collision_mask", "mass", "gravity_scale", "freeze", "current", "fov", "projection", "mesh", "material_override", "animation", "speed_scale", "autoplay", "text"]
+            var available: Dictionary = {}
+            for property_info in target.get_property_list():
+                var property_name := str(property_info.get("name", ""))
+                if property_name not in safe_names:
+                    continue
+                var property_value: Variant = target.get(property_name)
+                if property_value is Resource:
+                    var resource_value: Resource = property_value
+                    available[property_name] = resource_value.resource_path if not resource_value.resource_path.is_empty() else resource_value.get_class()
+                else:
+                    available[property_name] = str(property_value)
+            var groups: Array[String] = []
+            for group_name in target.get_groups():
+                groups.append(str(group_name))
+            return {"ok": true, "path": requested_path, "node_type": target.get_class(), "properties": available, "groups": groups}
         _:
             return {"ok": false, "error": "Tool is not available in this ReGen agent."}
 
@@ -1175,10 +1206,14 @@ func _append_agent_scene_nodes(node: Node, parent_path: String, output: Array[Di
 func _on_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
     busy = false
     if result != HTTPRequest.RESULT_SUCCESS:
+        var failure_message := "AI provider request failed. Check API key, endpoint, internet and TLS."
+        if result == HTTPRequest.RESULT_TIMEOUT:
+            failure_message = "AI request timed out after 120 seconds. No patch was applied. Retry with a smaller task or fewer files."
         if active_mode.begins_with("production_"):
-            _pause_production_autopilot("Autopilot paused because the selected AI provider request failed.")
+            _pause_production_autopilot("Autopilot paused because the selected AI provider request failed. " + failure_message)
         else:
-            _set_status("AI provider request failed. Check API key, endpoint, internet and TLS.")
+            _set_status(failure_message)
+        _update_production_controls()
         return
     var response: Variant = JSON.parse_string(body.get_string_from_utf8())
     if response_code < 200 or response_code >= 300:
