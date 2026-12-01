@@ -1,7 +1,6 @@
 /**************************************************************************/
 /*  register_types.cpp                                                    */
 /**************************************************************************/
-
 /*                         This file is part of:                          */
 /*                             GODOT ENGINE                               */
 /*                        https://godotengine.org                         */
@@ -28,6 +27,7 @@
 /* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
+
 #include "register_types.h"
 
 #include "regen_resource_manager.h"
