@@ -387,8 +387,8 @@ async function handle(request, env) {
       }
       if (params.name === "regen_device_install_ai_addon") {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
-        const queued = await relayCall(env, "/enqueue", { sessionId, command: { type: "install_ai_addon", revision: "8703cb7eb483b89b3bcd11c6cffed0af356751e5" } });
-        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "The paired device downloads the pinned addon source, shows all target paths and hashes, backs up replaced files, and requires INSTALL confirmation.", next: "Open the project in ReGen and select the Ziyu bottom panel. Configure a compatible model endpoint." }), origin);
+        const queued = await relayCall(env, "/enqueue", { sessionId, command: { type: "install_ai_addon", revision: "557769701638218843bbaf78f22f8f4e7e226fbf" } });
+        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "The paired device downloads the pinned addon source, shows all target paths and hashes, backs up replaced files, and requires INSTALL confirmation.", next: "Open the project in ReGen and select the Ziyu bottom panel. Local GGUF is the default; Ziyu checks free storage and the copied model checksum before replacing a model. OpenRouter is optional cloud mode." }), origin);
       }
       if (params.name === "regen_device_create_game_project") {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");

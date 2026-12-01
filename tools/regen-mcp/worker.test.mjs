@@ -149,8 +149,10 @@ test("Ziyu addon installation queues the current pinned revision", async () => {
   assert.equal(response.data.result.isError, undefined);
   const command = calls.find(item => item.route === "/enqueue")?.body.command;
   assert.equal(command?.type, "install_ai_addon");
-  assert.equal(command?.revision, "8703cb7eb483b89b3bcd11c6cffed0af356751e5");
+  assert.equal(command?.revision, "557769701638218843bbaf78f22f8f4e7e226fbf");
   assert.match(response.data.result.content[0].text, /Ziyu bottom panel/);
+  assert.match(response.data.result.content[0].text, /Local GGUF is the default/);
+  assert.match(response.data.result.content[0].text, /copied model checksum/);
 });
 
 test("3D Android starter queues six files and directs users to install the full Ziyu dock", async () => {
