@@ -1,6 +1,6 @@
 import { ReGenRelay } from "./relay-do.js";
 import { createGameTemplate } from "./game-template.mjs";
-const SERVER = { name: "regen-engine-mcp", version: "0.4.4" };
+const SERVER = { name: "regen-engine-mcp", version: "0.4.5" };
 const SUPPORTED_PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const ALLOWED_ORIGINS = new Set(["https://chatgpt.com", "https://chat.openai.com"]);
 const TOOLS = [
@@ -54,6 +54,20 @@ const TOOLS = [
     name: "regen_device_list",
     description: "List files and folders in the paired workspace. Paths are relative to the configured project root.",
     inputSchema: { type: "object", properties: { path: { type: "string", maxLength: 512 } }, additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  },
+  {
+    name: "regen_device_project_inspect",
+    description: "Inspect the paired Godot workspace: project name, main scene, renderer, autoloads, input actions, file counts and extension inventory. Read-only; excludes hidden/cache/build directories.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  },
+  {
+    name: "regen_device_search",
+    description: "Search text in project scripts, scenes, resources and documentation. Returns matching file paths, line numbers and excerpts. Skips hidden/cache/build directories and binary or oversized files; read-only.",
+    inputSchema: { type: "object", properties: { query: { type: "string", minLength: 1, maxLength: 200 }, path: { type: "string", maxLength: 512 }, max_results: { type: "integer", minimum: 1, maximum: 50 }, case_sensitive: { type: "boolean" } }, required: ["query"], additionalProperties: false },
     securitySchemes: [{ type: "noauth" }],
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
   },
@@ -352,7 +366,7 @@ async function handle(request, env) {
       }
       if (params.name === "regen_device_install_ai_addon") {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
-        const queued = await relayCall(env, "/enqueue", { sessionId, command: { type: "install_ai_addon", revision: "d5a0fd75653e42990f244a531dedcfd8c6ff3359" } });
+        const queued = await relayCall(env, "/enqueue", { sessionId, command: { type: "install_ai_addon", revision: "7e07b7ecfea8d874c45378dbb390715e7b3060ec" } });
         return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "The paired device downloads the pinned addon source, shows all target paths and hashes, backs up replaced files, and requires INSTALL confirmation.", next: "Open the project in ReGen and select the ReGen AI bottom panel. Configure a compatible model endpoint." }), origin);
       }
       if (params.name === "regen_device_create_game_project") {
@@ -392,6 +406,14 @@ async function handle(request, env) {
         if (args.output !== undefined) command.output = args.output;
         const queued = await relayCall(env, "/enqueue", { sessionId, command });
         return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "Type RUN in the paired device terminal when prompted.", next: "Call regen_device_job_status with this job_id after the local agent completes the task." }), origin);
+      }
+      if (["regen_device_project_inspect", "regen_device_search"].includes(params.name)) {
+        if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
+        const command = params.name === "regen_device_project_inspect" ? { type: "inspect" } : {
+          type: "search", query: args.query, path: args.path || "", max_results: args.max_results || 30, case_sensitive: args.case_sensitive === true
+        };
+        const queued = await relayCall(env, "/enqueue", { sessionId, command });
+        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, next: "Call regen_device_job_status with this job_id after the paired agent completes the read-only inspection." }), origin);
       }
       if (["regen_device_workspace", "regen_device_list", "regen_device_read", "regen_device_write"].includes(params.name)) {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
