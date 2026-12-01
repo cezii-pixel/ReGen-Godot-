@@ -25,7 +25,7 @@ const MAX_CONTEXT_BYTES := 48000
 const MAX_PATCH_FILES := 16
 const MAX_PATCH_BYTES := 900000
 const MAX_AGENT_TOOL_CALLS := 8
-const ALLOWED_EXTENSIONS := [".gd", ".tscn", ".tres", ".gdshader", ".gdshaderinc", ".cs", ".json", ".cfg", ".md", ".txt"]
+const PatchGuard = preload("res://addons/regen_ai/patch_guard.gd")
 
 var local_runtime: LocalRuntime
 var model_manager: ModelManager
@@ -1022,18 +1022,7 @@ func _scan_context(directory: String, output: Array[String]) -> void:
     dir.list_dir_end()
 
 func _is_allowed_path(path: String) -> bool:
-    if not path.begins_with("res://") or path.contains("..") or path.contains("\\"):
-        return false
-    if path == "res://project.godot":
-        return true
-    var relative := path.trim_prefix("res://")
-    if relative.is_empty() or relative.begins_with("."):
-        return false
-    for part in relative.split("/"):
-        if part.begins_with(".") or part in [".git", ".godot"]:
-            return false
-    var extension := "." + relative.get_extension()
-    return extension in ALLOWED_EXTENSIONS
+    return PatchGuard.is_allowed_path(path)
 
 func _send_agent_request() -> void:
     busy = true

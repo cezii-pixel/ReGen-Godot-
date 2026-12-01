@@ -26,6 +26,9 @@ jobs:
       - name: Parse scripts and load editor plugin
         run: |
           "$RUNNER_TEMP/godot/Godot_v4.5.1-stable_linux.x86_64" --headless --editor --path tools/regen-mcp/ai-addon --quit
+      - name: Test patch path guard and project configuration
+        run: |
+          "$RUNNER_TEMP/godot/Godot_v4.5.1-stable_linux.x86_64" --headless --path tools/regen-mcp/ai-addon --script res://tests/patch_guard_test.gd
       - name: Verify provider credential handling and agent tool boundaries
         run: |
           grep -q 'api_key_edit.secret = true' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
