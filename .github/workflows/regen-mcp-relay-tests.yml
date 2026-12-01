@@ -30,7 +30,10 @@ jobs:
           node --check tools/regen-mcp/relay-do.js
           node --check tools/regen-mcp/agent.mjs
           node --check tools/regen-mcp/workspace-tools.mjs
+          node --check tools/regen-mcp/project-patch.mjs
       - name: Test project search and inspection utilities
         run: node --test tools/regen-mcp/workspace-tools.test.mjs
+      - name: Test reviewed multi-file patch transaction
+        run: node --test tools/regen-mcp/project-patch.test.mjs
       - name: Test relay authorization, pairing, and job isolation
         run: node --test tools/regen-mcp/test/relay-do.test.mjs
