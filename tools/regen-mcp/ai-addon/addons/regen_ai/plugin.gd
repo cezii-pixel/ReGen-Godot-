@@ -853,6 +853,16 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
         if pending_production_stage_complete and (not quality_gates_value is Array or quality_gates_value.is_empty()):
             pending_production_stage_complete = false
             _pause_production_autopilot("Autopilot paused: a completed milestone must include explicit quality gates.")
+        var has_implementation_resource := false
+        for item in pending_files:
+            var implementation_path := str(item.get("path", ""))
+            var implementation_extension := "." + implementation_path.get_extension()
+            if implementation_path != PRODUCTION_MANIFEST_PATH and implementation_extension in [".gd", ".tscn", ".tres", ".gdshader", ".gdshaderinc", ".cs"]:
+                has_implementation_resource = true
+                break
+        if pending_production_stage_complete and not has_implementation_resource:
+            pending_production_stage_complete = false
+            _pause_production_autopilot("Autopilot paused: a completed milestone must include at least one real Godot script, scene, resource or shader besides the manifest.")
         if pending_production_stage_complete and pending_files.is_empty():
             pending_production_stage_complete = false
             _pause_production_autopilot("Autopilot paused: the model cannot complete a milestone without a file batch that can be validated.")
