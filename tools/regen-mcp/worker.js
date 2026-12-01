@@ -122,8 +122,8 @@ const TOOLS = [
   },
   {
     name: "regen_device_engine_task",
-    description: "Run one fixed Godot CLI operation on the paired local project: version, import, validate, smoke_test, export_debug, or export_release. Every operation requires confirmation in the local terminal. No arbitrary shell commands are accepted.",
-    inputSchema: { type: "object", properties: { operation: { type: "string", enum: ["version", "import", "validate", "smoke_test", "export_debug", "export_release"] }, preset: { type: "string", maxLength: 80 }, output: { type: "string", maxLength: 240 } }, required: ["operation"], additionalProperties: false },
+    description: "Run one fixed Godot CLI operation on the paired local project: version, import, validate, smoke_test, export_debug, export_release, export_apk, or export_aab. Android APK and AAB exports require an Android preset and a matching .apk or .aab output under builds/. Every operation requires confirmation in the local terminal. No arbitrary shell commands are accepted.",
+    inputSchema: { type: "object", properties: { operation: { type: "string", enum: ["version", "import", "validate", "smoke_test", "export_debug", "export_release", "export_apk", "export_aab"] }, preset: { type: "string", maxLength: 80 }, output: { type: "string", maxLength: 240 } }, required: ["operation"], additionalProperties: false },
     securitySchemes: [{ type: "noauth" }],
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
   },
