@@ -1,7 +1,6 @@
 /**************************************************************************/
 /*  regen_resource_manager.cpp                                            */
 /**************************************************************************/
-
 /*                         This file is part of:                          */
 /*                             GODOT ENGINE                               */
 /*                        https://godotengine.org                         */
@@ -28,6 +27,7 @@
 /* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
+
 #include "regen_resource_manager.h"
 
 #include "core/error/error_macros.h"
