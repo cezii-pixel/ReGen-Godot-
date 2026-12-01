@@ -11,12 +11,14 @@ export function buildGodotArgs({ operation, projectRoot, preset, output }) {
   if (operation === "import") return { args: ["--headless", "--path", projectRoot, "--import"], outputPath: null };
   if (operation === "validate") return { args: ["--headless", "--path", projectRoot, "--editor", "--quit"], outputPath: null };
   if (operation === "smoke_test") return { args: ["--headless", "--path", projectRoot, "--quit-after", "120"], outputPath: null };
-  if (operation === "export_debug" || operation === "export_release") {
+  if (["export_debug", "export_release", "export_apk", "export_aab"].includes(operation)) {
     if (typeof preset !== "string" || !preset.trim() || preset.length > 80) throw new Error("A valid export preset name is required.");
     if (typeof output !== "string" || output.length > 240 || output.startsWith("/") || output.includes("\\") || output.split("/").some(p => !p || p === "." || p === "..")) {
       throw new Error("Output must be a safe relative path under builds/.");
     }
     if (!output.startsWith("builds/")) throw new Error("Exports are restricted to the builds/ directory.");
+    if (operation === "export_apk" && !output.toLowerCase().endsWith(".apk")) throw new Error("Android APK export output must end in .apk.");
+    if (operation === "export_aab" && !output.toLowerCase().endsWith(".aab")) throw new Error("Android App Bundle export output must end in .aab.");
     const outputPath = path.resolve(projectRoot, output);
     if (!outputPath.startsWith(path.resolve(projectRoot) + path.sep)) throw new Error("Export path escaped project root.");
     return { args: ["--headless", "--path", projectRoot, operation === "export_debug" ? "--export-debug" : "--export-release", preset.trim(), outputPath], outputPath };
