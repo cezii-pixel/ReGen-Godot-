@@ -135,8 +135,22 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
   },
   {
+    name: "regen_device_build",
+    description: "Build the paired Godot project using an existing export preset. Select debug, release, apk, or aab. The local agent first imports resources and validates the project, then exports only when both preflight stages pass. Outputs must be placed under builds/. Android variants need Android export templates and a valid Android preset. Requires local RUN confirmation.",
+    inputSchema: { type: "object", properties: { mode: { type: "string", enum: ["debug", "release", "apk", "aab"] }, preset: { type: "string", minLength: 1, maxLength: 80 }, output: { type: "string", minLength: 1, maxLength: 240 } }, required: ["mode", "preset", "output"], additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
+  },
+  {
+    name: "regen_device_test_project",
+    description: "Test the paired project by running Godot headless editor validation followed by a 120-frame smoke test, stopping on the first failure and returning parsed errors and warnings. Requires the local operator to type DEBUG.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+  },
+  {
     name: "regen_device_engine_task",
-    description: "Run one fixed Godot CLI operation on the paired local project: version, import, validate, smoke_test, export_debug, export_release, export_apk, or export_aab. Android APK and AAB exports require an Android preset and a matching .apk or .aab output under builds/. Every operation requires confirmation in the local terminal. No arbitrary shell commands are accepted.",
+    description: "Run a fixed Godot CLI operation: version, import, validate, smoke_test, export_debug, export_release, export_apk, or export_aab. Export operations automatically run resource import and editor validation before building. Every operation requires local terminal confirmation. No arbitrary shell commands are accepted.",
     inputSchema: { type: "object", properties: { operation: { type: "string", enum: ["version", "import", "validate", "smoke_test", "export_debug", "export_release", "export_apk", "export_aab"] }, preset: { type: "string", maxLength: 80 }, output: { type: "string", maxLength: 240 } }, required: ["operation"], additionalProperties: false },
     securitySchemes: [{ type: "noauth" }],
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
@@ -214,7 +228,7 @@ function capabilities() {
       "Workspace-scoped file listing, UTF-8 reads, text search with file/line excerpts, and project metadata inspection",
       "Locally confirmed text writes, reviewed multi-file project scaffolding, and generated 2D/3D Godot starter projects",
       "Allowlisted HTTPS 3D model, animation, texture, and audio asset imports with local approval",
-      "Allowlisted Godot CLI version, import, editor validation, headless smoke test, desktop debug/release export, Android APK export, Android AAB export, and structured validate/smoke diagnostics; exports require configured project presets and output paths",
+      "Allowlisted Godot CLI version, resource import, editor validation, headless smoke testing, structured diagnostics, and a guarded export pipeline that imports and validates before desktop or Android builds",
       "Fixed Blender scene setup, GLB/GLTF/FBX/OBJ import, turntable keyframe animation, PNG rendering, and GLB export",
       "Local terminal confirmation for every engine task",
       "Locally approved GitHub Release publishing with device-only credentials",
@@ -399,13 +413,33 @@ async function handle(request, env) {
         const queued = await relayCall(env, "/enqueue", { sessionId, command });
         return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "The paired device requires the exact word BLENDER in its terminal. Only fixed Blender operations are available.", next: "Call regen_device_job_status after the Blender task completes." }), origin);
       }
+      if (params.name === "regen_device_build") {
+        if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
+        const operations = { debug: "export_debug", release: "export_release", apk: "export_apk", aab: "export_aab" };
+        const operation = operations[args.mode];
+        if (!operation) throw new Error("Unsupported build mode.");
+        const command = { type: "engine_task", operation, preset: args.preset, output: args.output };
+        const queued = await relayCall(env, "/enqueue", { sessionId, command });
+        return rpc(id, textResult({
+          job_id: queued.jobId,
+          status: queued.status,
+          build: { mode: args.mode, preset: args.preset, output: args.output, preflight: ["import", "validate"] },
+          local_confirmation: "The paired device will import resources and validate the project first. It will only build if both checks pass. Type RUN in the local terminal when prompted.",
+          next: "Call regen_device_job_status with this job_id to inspect preflight results, build output and artifact path."
+        }), origin);
+      }
+      if (params.name === "regen_device_test_project" || params.name === "regen_device_debug_cycle") {
+        if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
+        const queued = await relayCall(env, "/enqueue", { sessionId, command: { type: "debug_cycle" } });
+        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "The paired device requires the exact word DEBUG in its terminal. The task runs editor validation and then a 120-frame smoke test if validation passes.", next: "Call regen_device_job_status to read logs and parsed diagnostics. Review any proposed fix, then run this test again." }), origin);
+      }
       if (params.name === "regen_device_engine_task") {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
         const command = { type: "engine_task", operation: args.operation };
         if (args.preset !== undefined) command.preset = args.preset;
         if (args.output !== undefined) command.output = args.output;
         const queued = await relayCall(env, "/enqueue", { sessionId, command });
-        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "Type RUN in the paired device terminal when prompted.", next: "Call regen_device_job_status with this job_id after the local agent completes the task." }), origin);
+        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "Type RUN in the paired device terminal when prompted. Export operations automatically import and validate before building.", next: "Call regen_device_job_status with this job_id after the local agent completes the task." }), origin);
       }
       if (["regen_device_project_inspect", "regen_device_search"].includes(params.name)) {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
