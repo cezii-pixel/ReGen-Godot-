@@ -9,6 +9,7 @@ var _install_thread: Thread
 const MODEL_DIR := "user://regen_ai/models"
 const MODEL_PATH := "user://regen_ai/models/regen-default.gguf"
 const MAX_MODEL_BYTES := 3 * 1024 * 1024 * 1024
+const MIN_FREE_SPACE_RESERVE := 256 * 1024 * 1024
 const CHUNK_BYTES := 1024 * 1024
 
 static func installed_model_path() -> String:
@@ -59,6 +60,13 @@ func _install_file(source_path: String, expected_sha256: String = "") -> Diction
 	if directory_error != OK and directory_error != ERR_ALREADY_EXISTS:
 		source.close()
 		return {"ok": false, "error": "Could not create the local model directory."}
+	var available_space := DirAccess.get_space_left(ProjectSettings.globalize_path(MODEL_DIR))
+	if available_space >= 0 and available_space < total + MIN_FREE_SPACE_RESERVE:
+		source.close()
+		return {
+			"ok": false,
+			"error": "Not enough free storage to install this GGUF safely. Required: about " + str(int(ceil(float(total + MIN_FREE_SPACE_RESERVE) / (1024.0 * 1024.0)))) + " MiB including a safety reserve."
+		}
 	var temporary_path := MODEL_PATH + ".installing"
 	var destination := FileAccess.open(temporary_path, FileAccess.WRITE)
 	if destination == null:
@@ -80,12 +88,26 @@ func _install_file(source_path: String, expected_sha256: String = "") -> Diction
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary_path))
 			return {"ok": false, "error": "Model copy stopped before completion."}
 		destination.store_buffer(chunk)
+		if destination.get_error() != OK:
+			source.close()
+			destination.close()
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary_path))
+			return {"ok": false, "error": "GGUF installation stopped because storage ran out or the destination could not be written. The incomplete file was discarded."}
 		hasher.update(chunk)
 		copied += chunk.size()
 		if copied == total or copied % (16 * 1024 * 1024) < chunk.size():
 			call_deferred("_report_progress", copied, total)
 	source.close()
 	destination.close()
+	var installed_copy := FileAccess.open(temporary_path, FileAccess.READ)
+	if installed_copy == null:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary_path))
+		return {"ok": false, "error": "Could not verify the copied GGUF model. The incomplete file was discarded."}
+	var installed_size := installed_copy.get_length()
+	installed_copy.close()
+	if installed_size != total:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary_path))
+		return {"ok": false, "error": "GGUF copy size does not match the source. The incomplete file was discarded."}
 	var digest := hasher.finish().hex_encode().to_lower()
 	if not expected_sha256.is_empty() and digest != expected_sha256.to_lower():
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary_path))
