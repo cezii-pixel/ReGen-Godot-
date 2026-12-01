@@ -119,10 +119,10 @@ test("Store exposes production categories while preserving package kind filters"
   assert.equal(response.status, 200);
   const html = await response.text();
   for (const category of ["3D", "Animation", "Audio", "Characters", "Environments", "Materials", "Shaders", "VFX", "Gameplay", "Physics", "Networking", "Terrain", "World Building"]) {
-    assert.match(html, new RegExp(category.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.ok(html.includes(">" + category + "</a>"), "missing category link: " + category);
   }
-  assert.match(html, /href="\\/\\?category=3D&amp;kind=plugin"/);
-  assert.match(html, /href="\\/\\?kind=asset&amp;category=AI"/);
+  assert.ok(html.includes('href="/?category=3D&amp;kind=plugin"'));
+  assert.ok(html.includes('href="/?kind=asset&amp;category=AI"'));
 });
 
 test("Store home page distinguishes plugins, runtime assets and templates", async () => {
