@@ -585,7 +585,7 @@ func _save_config() -> bool:
     return error == OK
 
 func _check_local_health() -> void:
-    if local_ready or health_request_busy or not is_instance_valid(health_http):
+    if local_ready or not is_instance_valid(health_http):
         return
     health_wait_attempts += 1
     if health_wait_attempts >= 45:
@@ -596,6 +596,8 @@ func _check_local_health() -> void:
         if local_runtime != null and local_runtime.is_running():
             local_runtime.stop()
         _set_status("Local model did not become ready within 90 seconds. Check the GGUF model, runtime log and available device memory.")
+        return
+    if health_request_busy:
         return
     health_request_busy = true
     var error := health_http.request("http://127.0.0.1:8080/health")
@@ -915,7 +917,7 @@ Set stage_complete=true only when the current milestone's files exist and all it
 Inspect the bounded project snapshot and preserve existing conventions. Work in small, connected, testable batches.
 Generate real GDScript/C#, .tscn/.tres resources, shaders, procedural 3D geometry, AnimationPlayer/AnimationTree data, particles and code-driven audio where feasible. Never describe a placeholder as finished or claim binary art/audio files that do not exist.
 When building a complete game, start with a playable vertical slice, then follow the eight production milestones. Keep systems connected, mobile-aware and testable.
-In cloud mode, use the available read-only project tools when the supplied snapshot is insufficient: inspect the active scene, project settings, file list, exact file contents or symbol references. Gather only relevant details, then return the requested complete patch JSON. Tool calls cannot write files or run commands; all edits must be returned in the reviewed files array. Never request or expose secrets. Never generate shell scripts, executable binaries, editor settings or files outside the project. You may update project.godot for game settings (main scene, input actions, display, rendering and application metadata), but preserve the enabled ReGen AI editor plugin and unrelated settings. Never put credentials or signing secrets in project.godot or export_presets.cfg.
+In cloud mode, use the available read-only project tools when the supplied snapshot is insufficient: inspect the active scene tree, safe properties on a selected scene node, project settings, file list, exact file contents or symbol references. Gather only relevant details, then return the requested complete patch JSON. Tool calls cannot write files or run commands; all edits must be returned in the reviewed files array. Never request or expose secrets. Never generate shell scripts, executable binaries, editor settings or files outside the project. You may update project.godot for game settings (main scene, input actions, display, rendering and application metadata), but preserve the enabled ReGen AI editor plugin and unrelated settings. Never put credentials or signing secrets in project.godot or export_presets.cfg.
 """ + mode_instruction + production_instruction + """
 Return ONLY one valid JSON object:
 {"summary":"short result","stage_complete":false,"files":[{"path":"scripts/example.gd","content":"complete UTF-8 file content"}],"asset_requests":[{"kind":"asset, plugin or template","category":"Store category","query":"search phrase","reason":"why needed"}],"quality_gates":["specific verifiable checks"],"next_steps":["specific next action"]}
