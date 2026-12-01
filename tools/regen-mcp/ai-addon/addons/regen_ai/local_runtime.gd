@@ -55,13 +55,13 @@ func _start_android(model_path: String, context_size: int, port: int) -> Diction
 	if directory_error != OK and directory_error != ERR_ALREADY_EXISTS:
 		return {"ok": false, "error": "Could not create the Android runtime log directory."}
 	var runtime_class = JavaClassWrapper.wrap("org.godotengine.editor.ReGenAIProcess")
-	var result := str(runtime_class.start(native_library_dir, model_path, log_path, port, context_size))
+	var result := str(runtime_class.start(context, native_library_dir, model_path, log_path, port, context_size))
 	var java_error = JavaClassWrapper.get_exception()
 	if java_error != null:
 		return {"ok": false, "error": "Android local runtime failed: " + str(java_error)}
 	if not result.begins_with("OK:"):
 		return {"ok": false, "error": result.trim_prefix("ERROR:")}
-	return {"ok": true, "message": "Android local model process started. Waiting for readiness.", "pid": result.trim_prefix("OK:").to_int()}
+	return {"ok": true, "message": "Android local model process started. Waiting for readiness."}
 
 func is_running() -> bool:
 	if OS.get_name() == "Android":
