@@ -70,3 +70,37 @@ export async function downloadAssetBytes(url, allowedHosts, fetchImpl = fetch) {
   }
   throw new Error("Asset download failed.");
 }
+
+const MAX_ADDON_FILE_BYTES = 256 * 1024;
+const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+export function decodePinnedAddonPayload(fileName, bytes) {
+  if (typeof fileName !== "string" || !fileName || !(bytes instanceof Uint8Array)) {
+    throw new Error("Pinned addon payload must include a file name and byte array.");
+  }
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_ADDON_FILE_BYTES) {
+    throw new Error("Invalid ReGen AI addon source size.");
+  }
+
+  if (fileName.toLowerCase().endsWith(".png")) {
+    if (bytes.byteLength < 24 || !PNG_SIGNATURE.every((value, index) => bytes[index] === value)) {
+      throw new Error("Invalid PNG signature in pinned addon icon.");
+    }
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const width = view.getUint32(16, false);
+    const height = view.getUint32(20, false);
+    if (width < 1 || height < 1 || width > 4096 || height > 4096) {
+      throw new Error("Pinned addon PNG dimensions are outside the supported range.");
+    }
+    return { bytes, content: null, binary: true, width, height };
+  }
+
+  if (bytes.includes(0)) throw new Error("Pinned ReGen AI addon text contains binary data.");
+  let content;
+  try {
+    content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error("Pinned ReGen AI addon source is not valid UTF-8 text.");
+  }
+  return { bytes, content, binary: false };
+}

@@ -4,7 +4,7 @@ import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { mkdir, readFile, writeFile, readdir, lstat, realpath, open, rename, unlink } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import { runGodotTask, runGodotBuild, runGodotDebugCycle } from "./engine-runner.mjs";
-import { validateAssetImport, downloadAssetBytes } from "./asset-import.mjs";
+import { validateAssetImport, downloadAssetBytes, decodePinnedAddonPayload } from "./asset-import.mjs";
 import { createProjectFiles } from "./project-writer.mjs";
 import { applyProjectPatch } from "./project-patch.mjs";
 import { publishGithubRelease } from "./github-release.mjs";
@@ -311,9 +311,8 @@ async function installAiAddon(command) {
     const response = await fetch(base + file, { redirect: "error" });
     if (!response.ok) throw new Error("Could not download pinned ReGen AI addon source (" + file + ").");
     const bytes = new Uint8Array(await response.arrayBuffer());
-    if (bytes.length > 256 * 1024 || bytes.includes(0)) throw new Error("Invalid ReGen AI addon source size or encoding.");
-    const content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    downloads.push({ path: "addons/regen_ai/" + file, bytes, content });
+    const payload = decodePinnedAddonPayload(file, bytes);
+    downloads.push({ path: "addons/regen_ai/" + file, bytes: payload.bytes, content: payload.content });
   }
   const changes = [
     ...downloads,

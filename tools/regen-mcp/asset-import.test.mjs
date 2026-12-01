@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateAssetImport, downloadAssetBytes } from "./asset-import.mjs";
+import { readFile } from "node:fs/promises";
+import { validateAssetImport, downloadAssetBytes, decodePinnedAddonPayload } from "./asset-import.mjs";
 
 test("accepts GLB models and animated GLTF from allowlisted HTTPS hosts", () => {
   assert.equal(validateAssetImport({ url: "https://cdn.example.org/model.glb?sig=x", relativePath: "assets/models/hero.glb", allowedHosts: ["example.org"] }).category, "models");
@@ -26,3 +27,19 @@ test("downloads a bounded asset and validates redirect hosts", async () => {
   const redirect = async () => new Response(null, { status: 302, headers: { location: "https://evil.test/file.glb" } });
   await assert.rejects(() => downloadAssetBytes("https://cdn.example.org/model.glb", ["example.org"], redirect), /REGEN_ASSET_HOSTS/);
 });
+
+test("keeps the pinned Ziyu PNG binary intact instead of decoding it as UTF-8", async () => {
+  const png = new Uint8Array(await readFile(new URL("./ai-addon/addons/regen_ai/ziyu-icon.png", import.meta.url)));
+  const decoded = decodePinnedAddonPayload("ziyu-icon.png", png);
+  assert.equal(decoded.binary, true);
+  assert.equal(decoded.width, 256);
+  assert.equal(decoded.height, 256);
+  assert.equal(decoded.content, null);
+  assert.deepEqual(decoded.bytes, png);
+});
+
+test("rejects malformed or oversized pinned addon PNG files", () => {
+  assert.throws(() => decodePinnedAddonPayload("ziyu-icon.png", new Uint8Array([1, 2, 3, 4])), /PNG signature/);
+  assert.throws(() => decodePinnedAddonPayload("ziyu-icon.png", new Uint8Array(256 * 1024 + 1)), /source size/);
+});
+
