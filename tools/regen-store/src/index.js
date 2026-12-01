@@ -53,13 +53,35 @@ async function route(request, env) {
 
   if (path === "/") {
     const term = (url.searchParams.get("q") || "").trim().slice(0, 100);
-    const kindFilter = ["asset", "plugin"].includes(slug(url.searchParams.get("kind"))) ? slug(url.searchParams.get("kind")) : "";
+    const selectedKind = ["asset", "plugin", "template"].includes(slug(url.searchParams.get("kind"))) ? slug(url.searchParams.get("kind")) : "";
     const categoryFilter = (url.searchParams.get("category") || "").trim().slice(0, 48);
-    const rows = term
-      ? await env.DB.prepare("SELECT a.*, p.name AS publisher_name, p.slug AS publisher_slug, p.verified AS publisher_verified FROM assets a JOIN publishers p ON p.id = a.publisher_id WHERE a.status = 'published' AND (? = '' OR a.item_kind = ?) AND (? = '' OR lower(a.category) = lower(?)) AND (a.name LIKE ? OR a.description LIKE ?) ORDER BY a.updated_at DESC LIMIT 30").bind(kindFilter, kindFilter, categoryFilter, categoryFilter, "%" + term + "%", "%" + term + "%").all()
-      : await env.DB.prepare("SELECT a.*, p.name AS publisher_name, p.slug AS publisher_slug, p.verified AS publisher_verified FROM assets a JOIN publishers p ON p.id = a.publisher_id WHERE a.status = 'published' AND (? = '' OR a.item_kind = ?) AND (? = '' OR lower(a.category) = lower(?)) ORDER BY a.updated_at DESC LIMIT 30").bind(kindFilter, kindFilter, categoryFilter, categoryFilter).all();
+    const conditions = ["a.status = 'published'"];
+    const params = [];
+    if (selectedKind === "plugin") conditions.push("a.item_kind = 'plugin'");
+    if (selectedKind === "asset") conditions.push("a.item_kind = 'asset' AND a.asset_type != 'template'");
+    if (selectedKind === "template") conditions.push("a.asset_type = 'template'");
+    if (categoryFilter) {
+      conditions.push("lower(a.category) = lower(?)");
+      params.push(categoryFilter);
+    }
+    if (term) {
+      conditions.push("(a.name LIKE ? OR a.description LIKE ?)");
+      params.push("%" + term + "%", "%" + term + "%");
+    }
+    const rows = await env.DB.prepare(
+      "SELECT a.*, p.name AS publisher_name, p.slug AS publisher_slug, p.verified AS publisher_verified FROM assets a JOIN publishers p ON p.id = a.publisher_id WHERE " + conditions.join(" AND ") + " ORDER BY a.updated_at DESC LIMIT 30"
+    ).bind(...params).all();
     const cards = rows.results.map((row) => `<a class="asset-card" href="/asset/${encodeURIComponent(row.publisher_slug)}/${encodeURIComponent(row.slug)}"><div class="card-top"><span class="asset-kind">${escapeHtml(row.item_kind === "plugin" ? "Plugin" : row.asset_type === "template" ? "Template" : row.category || "Asset")}</span><span class="asset-glyph" aria-hidden="true">✳</span></div><h3>${escapeHtml(row.name)}</h3><p>${escapeHtml(row.description).slice(0, 150)}</p><div class="card-bottom"><span>${escapeHtml(row.publisher_name)} · ${escapeHtml(row.license_type)}</span><span class="card-arrow" aria-hidden="true">↗</span></div></a>`).join("");
-    return page("Discover", `<section class="hero"><div class="eyebrow">The ReGen asset library</div><h1>Tools for the<br><span>next build.</span></h1><p class="lead">Browse plugins, shaders, templates and production assets made for ReGen Engine.</p><form class="search" role="search"><input name="q" value="${escapeHtml(term)}" placeholder="Search by name, type, or keyword" aria-label="Search assets"><button type="submit">Search assets</button></form><div class="hero-foot"><span><i class="dot"></i> ReGen asset catalog</span><span>Clear licensing</span><span>Publisher listings</span></div></section><div class="section-head"><div><h2>Explore the library</h2><p>Published tools and assets for your next project.</p></div><span class="muted" style="font-size:12px">Latest releases</span></div><section class="catalog"><aside class="filters"><p class="filter-label">Browse</p><div class="filter-list"><a class="filter-link active" href="/">All assets <span>↗</span></a><a class="filter-link" href="/?kind=plugin">Plugins</a><a class="filter-link" href="/?kind=asset">Assets</a><a class="filter-link" href="/?kind=template">Templates</a><a class="filter-link" href="/?category=3D">3D</a><a class="filter-link" href="/?category=Audio">Audio</a><a class="filter-link" href="/?category=Animation">Animation</a><a class="filter-link" href="/?category=Shaders">Shaders</a><a class="filter-link" href="/?category=Tools">Tools</a></div><div class="filter-note"><strong>Made for creators</strong>Every listing should include clear source and license information. Review both before adding an asset to a project.</div></aside><div class="asset-grid">${cards || '<div class="empty"><div class="empty-mark">' + REGEN_MARK + '</div><h3>No assets published yet.</h3><p>The catalog is ready, but no packages have passed review yet. Listings will appear here when they are published.</p></div>'}</div></section>`);
+    const categoryFilters = ["3D", "2D", "Animation", "Audio", "Characters", "Environments", "Materials", "Shaders", "VFX", "UI", "AI", "Tools"];
+    const browseLinks = [
+      ["All listings", "/", !selectedKind && !categoryFilter],
+      ["Plugins", "/?kind=plugin", selectedKind === "plugin"],
+      ["Assets", "/?kind=asset", selectedKind === "asset"],
+      ["Templates", "/?kind=template", selectedKind === "template"],
+      ...categoryFilters.map((category) => [category, "/?category=" + encodeURIComponent(category), categoryFilter.toLowerCase() === category.toLowerCase()]),
+    ];
+    const filterMarkup = browseLinks.map(([label, href, active]) => '<a class="filter-link' + (active ? ' active' : '') + '" href="' + href + '">' + escapeHtml(label) + '</a>').join("");
+    return page("Discover", `<section class="hero"><div class="eyebrow">The ReGen creator library</div><h1>Tools for the<br><span>next build.</span></h1><p class="lead">Browse ReGen plugins, production assets, tools and templates in one catalog.</p><form class="search" role="search"><input name="q" value="${escapeHtml(term)}" placeholder="Search by name, type, or keyword" aria-label="Search Store"><button type="submit">Search Store</button></form><div class="hero-foot"><span><i class="dot"></i> ReGen asset catalog</span><span>Clear licensing</span><span>Publisher listings</span></div></section><div class="section-head"><div><h2>Explore the catalog</h2><p>Plugins, tools and assets for your next project.</p></div><span class="muted" style="font-size:12px">Latest releases</span></div><section class="catalog"><aside class="filters"><p class="filter-label">Browse</p><div class="filter-list">${filterMarkup}</div><div class="filter-note"><strong>Made for creators</strong>Every listing should include clear source and license information. Review both before adding an asset to a project.</div></aside><div class="asset-grid">${cards || '<div class="empty"><div class="empty-mark">' + REGEN_MARK + '</div><h3>No assets published yet.</h3><p>The catalog is ready, but no packages have passed review yet. Listings will appear here when they are published.</p></div>'}</div></section>`);
   }
   if (path.startsWith("/asset/")) {
     const parts = path.split("/").filter(Boolean);
