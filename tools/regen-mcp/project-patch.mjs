@@ -13,6 +13,7 @@ function parseRelativePath(value) {
   }
   const parts = value.split("/");
   if (parts.some(part => !part || part === "." || part === "..")) throw new Error("Patch path traversal is not allowed.");
+  if ([".git", ".godot", ".regen-agent"].includes(parts[0])) throw new Error("Patch path targets a reserved ReGen internal directory.");
   return parts;
 }
 
