@@ -448,7 +448,7 @@ func _connect_selected_provider() -> void:
         if not _save_config():
             return
         local_ready = true
-        _set_status("Cloud model ready for requests: " + model_edit.text.strip_edges())
+        _set_status("Cloud provider selected. The first prompt will verify the connection: " + model_edit.text.strip_edges())
         return
     _start_local_ai()
 
