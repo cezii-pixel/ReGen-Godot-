@@ -284,19 +284,22 @@ func _build_panel() -> Control:
     validate_button.tooltip_text = "Parse and load the project's Godot scripts, scenes, resources and configuration."
     validate_button.pressed.connect(_validate_current_project)
     actions.add_child(validate_button)
+    root.add_child(actions)
+
+    var playtest_actions := HBoxContainer.new()
     var run_main_button := Button.new()
     run_main_button.text = "Run Main"
     run_main_button.pressed.connect(_run_main_scene)
-    actions.add_child(run_main_button)
+    playtest_actions.add_child(run_main_button)
     var run_current_button := Button.new()
     run_current_button.text = "Run Current"
     run_current_button.pressed.connect(_run_current_scene)
-    actions.add_child(run_current_button)
+    playtest_actions.add_child(run_current_button)
     var stop_button := Button.new()
     stop_button.text = "Stop"
     stop_button.pressed.connect(_stop_playtest)
-    actions.add_child(stop_button)
-    root.add_child(actions)
+    playtest_actions.add_child(stop_button)
+    root.add_child(playtest_actions)
 
     var production_actions := HBoxContainer.new()
     var start_production_button := Button.new()
