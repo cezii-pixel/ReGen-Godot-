@@ -166,21 +166,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk="$(find bin/android_editor_builds -maxdepth 1 -type f -name '*-debug.apk' -print -quit)"
+          apk=""
+          expected_package="com.regen.engine.editor.debug"
+          for candidate in bin/android_editor_builds/*-debug.apk; do
+            [ -f "$candidate" ] || continue
+            package="$("$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$candidate" | awk -F "'" '/^package: name=/ { print $2; exit }')"
+            if [ "$package" = "$expected_package" ]; then
+              apk="$candidate"
+              break
+            fi
+          done
           if [ -z "$apk" ]; then
-            echo "No Android editor APK was generated." >&2
-            find bin/android_editor_builds -maxdepth 2 -type f -print || true
+            echo "Default Android editor debug APK was not found (expected package: $expected_package)." >&2
+            for candidate in bin/android_editor_builds/*-debug.apk; do
+              [ -f "$candidate" ] || continue
+              "$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$candidate" | grep "^package: name=" || true
+            done
             exit 1
           fi
           unzip -l "$apk" | grep -q "lib/arm64-v8a/libregen_llama_server.so"
           "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose "$apk"
-          package="$("$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$apk" | awk -F "'" '/^package: name=/ { print $2; exit }')"
-          if [ "$package" != "com.regen.engine.editor.debug" ]; then
-            echo "Unexpected Android package ID: $package" >&2
-            exit 1
-          fi
           echo "Verified APK: $apk"
-          echo "Package ID: $package"
+          echo "Package ID: $expected_package"
           sha256sum bin/android_editor_builds/*.apk > bin/android_editor_builds/SHA256SUMS.txt
 
       - name: Build ReGen Android debug export template (arm64-v8a)
