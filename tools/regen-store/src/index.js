@@ -155,7 +155,7 @@ async function route(request, env) {
     const rows = await env.DB.prepare(
       "SELECT a.*, p.name AS publisher_name, p.slug AS publisher_slug, p.verified AS publisher_verified FROM assets a JOIN publishers p ON p.id = a.publisher_id WHERE " + where + " ORDER BY a.updated_at DESC LIMIT ? OFFSET ?"
     ).bind(...params, limit, offset).all();
-    return json({ count: Number(countRow?.count || 0), hits: rows.results.map((row) => ({ asset: publicAsset(row, url.origin) })) });
+    return json({ count: Number(countRow?.count || 0), package_delivery_enabled: Boolean(env.PACKAGES), hits: rows.results.map((row) => ({ asset: publicAsset(row, url.origin) })) });
   }
   if (apiPath.startsWith("/releases/")) {
     const parts = apiPath.split("/").filter(Boolean);
@@ -169,7 +169,7 @@ async function route(request, env) {
       min_godot_version: release.min_godot_version || null,
       max_godot_version: release.max_godot_version || null,
       stable: Boolean(release.stable),
-      download_url: url.origin + "/api/v1/downloads/" + encodeURIComponent(release.download_key),
+      download_url: env.PACKAGES ? url.origin + "/api/v1/downloads/" + encodeURIComponent(release.download_key) : null,
       sha256: release.sha256 || "",
     })));
   }
