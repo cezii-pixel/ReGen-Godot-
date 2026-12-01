@@ -181,4 +181,3 @@ test("3D Android starter queues six files and directs users to install the full 
   assert.match(payload.next, /operation=validate/);
   assert.match(payload.next, /operation=smoke_test/);
 });
-
