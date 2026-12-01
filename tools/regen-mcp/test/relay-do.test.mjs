@@ -105,12 +105,22 @@ test("one MCP session cannot inspect another device job", async () => {
   assert.equal(other.status, 401);
 });
 
-test("fixed Godot tasks accept only allowlisted operations and valid export metadata", async () => {
+test("fixed Godot tasks accept Android APK/AAB exports and reject unsafe outputs", async () => {
   const { relay, sessionId } = await setup();
   const valid = await call(relay, "/enqueue", { sessionId, command: { type: "engine_task", operation: "smoke_test" } });
   assert.equal(valid.status, 202);
   assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "engine_task", operation: "shell" } })).status, 400);
   assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "engine_task", operation: "export_release", preset: "Android" } })).status, 400);
+
+  const apk = await call(relay, "/enqueue", { sessionId, command: { type: "engine_task", operation: "export_apk", preset: "Android Debug", output: "builds/game-debug.apk" } });
+  assert.equal(apk.status, 202);
+  const aab = await call(relay, "/enqueue", { sessionId, command: { type: "engine_task", operation: "export_aab", preset: "Android Release", output: "builds/game-release.aab" } });
+  assert.equal(aab.status, 202);
+
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "engine_task", operation: "export_apk", preset: "Android", output: "builds/game.aab" } })).status, 400);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "engine_task", operation: "export_aab", preset: "Android", output: "builds/game.apk" } })).status, 400);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "engine_task", operation: "export_apk", preset: "Android", output: "builds/../outside.apk" } })).status, 400);
+  assert.equal((await call(relay, "/enqueue", { sessionId, command: { type: "engine_task", operation: "export_aab", preset: "Android", output: "outside/game.aab" } })).status, 400);
 });
 
 test("asset imports require safe asset folders, supported extensions, and HTTPS", async () => {
