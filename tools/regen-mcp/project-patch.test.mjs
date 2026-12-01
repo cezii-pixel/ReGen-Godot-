@@ -73,6 +73,11 @@ test("rejects duplicate paths, traversal and oversized patches", async () => {
     }), /relative workspace paths|traversal/);
     await assert.rejects(() => applyProjectPatch({
       workspaceRoot: root,
+      patches: [{ path: ".git/config", content: "a" }],
+      confirm
+    }), /reserved ReGen internal directory/);
+    await assert.rejects(() => applyProjectPatch({
+      workspaceRoot: root,
       patches: [{ path: "large.gd", content: "x".repeat(500_001) }],
       confirm
     }), /500 KiB/);
