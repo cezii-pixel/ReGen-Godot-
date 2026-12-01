@@ -2,6 +2,7 @@ name: ReGen MCP relay tests
 
 on:
   push:
+    branches: [master]
     paths:
       - "tools/regen-mcp/**"
       - ".github/workflows/regen-mcp-relay-tests.yml"
