@@ -15,9 +15,10 @@ A first-party creator store for ReGen-curated plugins, project templates and gam
 
 ## Deployment status
 
-- Website: https://regen-store-api.regen-engine.workers.dev/
-- API base: https://regen-store-api.regen-engine.workers.dev/api/v1/
-- Cloudflare Worker `regen-store-api` is deployed and bound to the `regen-store` D1 database in APAC.
+- Store website: https://store.regen-engine.workers.dev/
+- Canonical API base: https://api.regen-engine.workers.dev/api/v1/
+- Legacy compatibility API: https://regen-store-api.regen-engine.workers.dev/ (do not use for new integrations).
+- The canonical `store` and `api` Workers are configured to share the `regen-store` D1 database. Verify their live deployment before treating either endpoint as production-ready.
 - The D1 schema and initial ReGen Team publisher/category records are installed.
 - R2 package storage is not yet active on this Cloudflare account. Package downloads return HTTP 503 until R2 is enabled and the `PACKAGES` binding is attached.
 
@@ -26,8 +27,8 @@ A first-party creator store for ReGen-curated plugins, project templates and gam
 1. Enable R2 in the Cloudflare Dashboard for the connected account and create a bucket named `regen-store-packages`.
 2. Add the `PACKAGES` R2 binding to the Worker and `wrangler.toml`.
 3. Run `npx wrangler deploy` when changing the Worker source.
-4. Verify `/api/v1/` returns the ReGen Store API health document.
-5. Add the API base URL to ReGen Editor Settings under `asset_store/available_urls` if it is not already present. The ReGen Editor default provider list now includes this URL and the official Godot Community Store.
+4. Verify `https://api.regen-engine.workers.dev/api/v1/` returns the ReGen Store API health document and `https://store.regen-engine.workers.dev/` serves the storefront.
+5. Add `https://api.regen-engine.workers.dev/api/v1/` to ReGen Editor Settings under `asset_store/available_urls` if it is not already present. The ReGen Editor default provider list should use this canonical URL alongside the official Godot Community Store.
 
 ## Package publishing
 
