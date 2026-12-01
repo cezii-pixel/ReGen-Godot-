@@ -530,10 +530,10 @@
 /docs/REGEN_CONTRIBUTING.md @cezii-pixel
 
 # ReGen-owned integrations and service infrastructure.
+/modules/regen_core/                             @cezii-pixel
 /modules/regen_core/config.py                    @cezii-pixel @godotengine/buildsystem
 /modules/regen_core/doc_classes/                 @cezii-pixel @godotengine/documentation
 /modules/regen_core/tests/                       @cezii-pixel @godotengine/tests
-/modules/regen_core/                             @cezii-pixel
 /infra/workers/                                @cezii-pixel
 /tools/regen-store/                            @cezii-pixel
 /tools/regen-download-portal/                  @cezii-pixel
