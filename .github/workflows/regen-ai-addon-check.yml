@@ -30,7 +30,11 @@ jobs:
       - name: Parse scripts and load editor plugin
         run: |
           "$RUNNER_TEMP/godot/Godot_v4.5.1-stable_linux.x86_64" --headless --editor --path tools/regen-mcp/ai-addon --quit
-      - name: Verify offline-only endpoint policy
+      - name: Verify provider credential handling and agent tool boundaries
         run: |
-          ! grep -R -n -E 'api\.openai\.com|Authorization: Bearer|api_key' tools/regen-mcp/ai-addon/addons/regen_ai
+          grep -q 'api_key_edit.secret = true' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'Authorization: Bearer' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          ! grep -R -n 'set_value("provider", "api_key"' tools/regen-mcp/ai-addon/addons/regen_ai
+          grep -q 'MAX_AGENT_TOOL_CALLS' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'func _execute_agent_tool' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q '127.0.0.1:8080' tools/regen-mcp/ai-addon/addons/regen_ai/local_runtime.gd
