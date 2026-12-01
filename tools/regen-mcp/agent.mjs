@@ -337,7 +337,7 @@ async function confirmAiAddonInstall(changes) {
 
 async function execute(command) {
   if (command.type === "workspace") {
-    return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation", "asset-import", "project-scaffold", "godot-import", "github-release-publish", "godot-validate", "godot-smoke-test", "godot-debug-cycle", "godot-export", "blender-scene-setup", "blender-model-import", "blender-animation", "blender-render", "blender-glb-export"], restrictions: ["workspace-scoped", "no-arbitrary-shell", "fixed-godot-operations-only", "local-confirmation-required"] };
+    return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation", "asset-import", "project-scaffold", "godot-import", "github-release-publish", "godot-validate", "godot-smoke-test", "godot-debug-cycle", "godot-export", "godot-android-apk-export", "godot-android-aab-export", "blender-scene-setup", "blender-model-import", "blender-animation", "blender-render", "blender-glb-export"], restrictions: ["workspace-scoped", "no-arbitrary-shell", "fixed-godot-operations-only", "local-confirmation-required"] };
   }
   if (command.type === "project_files") return await createProjectFileBatch(command);
   if (command.type === "install_ai_addon") return await installAiAddon(command);
