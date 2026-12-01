@@ -69,6 +69,7 @@ test("plugin search applies item kind and category filters", async () => {
   assert.equal(response.status, 200);
   const payload = await response.json();
   assert.equal(payload.count, 1);
+  assert.equal(payload.package_delivery_enabled, false);
   assert.equal(payload.hits[0].asset.kind, "plugin");
   assert.equal(payload.hits[0].asset.category, "AI");
   const countQuery = calls.find((call) => call.sql.includes("SELECT COUNT(*)"));
