@@ -6,7 +6,7 @@ const TEXT_EXTENSIONS = new Set([".gd", ".tscn", ".tres", ".godot", ".cfg", ".js
 const MAX_FILE_BYTES = 256 * 1024;
 
 function safeRelative(value = "") {
-  if (typeof value !== "string" || value.length > 512 || value.startsWith("/") || value.includes("\\\\") || value.includes("\\0")) throw new Error("Invalid workspace-relative path.");
+  if (typeof value !== "string" || value.length > 512 || value.startsWith("/") || value.includes("\\") || value.includes("\0")) throw new Error("Invalid workspace-relative path.");
   const parts = value ? value.split("/") : [];
   if (parts.some(part => !part || part === "." || part === "..")) throw new Error("Path traversal is not allowed.");
   return parts;
