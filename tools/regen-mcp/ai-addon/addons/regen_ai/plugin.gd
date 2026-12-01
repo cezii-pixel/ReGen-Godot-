@@ -16,6 +16,8 @@ const PRODUCTION_STAGES := [
     "Mobile optimization and performance profiling",
     "QA, regression fixes and Android export readiness"
 ]
+const STORE_CATEGORIES := ["3D", "2D", "Animation", "Audio", "Characters", "Environments", "Materials", "Shaders", "VFX", "UI", "AI", "Tools"]
+const MAX_AUTOPILOT_BATCHES := 48
 const MAX_CONTEXT_FILES := 18
 const MAX_CONTEXT_BYTES := 90000
 const MAX_PATCH_FILES := 16
@@ -29,6 +31,7 @@ var http: HTTPRequest
 var store_http: HTTPRequest
 var store_query_edit: LineEdit
 var store_kind_option: OptionButton
+var store_category_option: OptionButton
 var store_results_label: RichTextLabel
 var store_request_queue: Array[Dictionary] = []
 var current_store_request: Dictionary = {}
@@ -43,6 +46,11 @@ var preview_edit: TextEdit
 var status_label: Label
 var apply_button: Button
 var continue_production_button: Button
+var production_autopilot_checkbox: CheckBox
+var production_batches_this_session := 0
+var production_store_pending := false
+var production_continue_queued := false
+var pending_mode_after_local_ready := ""
 var pending_files: Array[Dictionary] = []
 var pending_summary := ""
 var production_goal := ""
@@ -160,6 +168,11 @@ func _build_panel() -> Control:
     store_kind_option.add_item("Assets")
     store_kind_option.add_item("Templates")
     store_row.add_child(store_kind_option)
+    store_category_option = OptionButton.new()
+    store_category_option.add_item("All categories")
+    for category in STORE_CATEGORIES:
+        store_category_option.add_item(category)
+    store_row.add_child(store_category_option)
     var store_search_button := Button.new()
     store_search_button.text = "Search Store"
     store_search_button.pressed.connect(_search_store_manual)
@@ -227,6 +240,10 @@ func _build_panel() -> Control:
     continue_production_button.pressed.connect(_continue_production)
     production_actions.add_child(continue_production_button)
     root.add_child(production_actions)
+    production_autopilot_checkbox = CheckBox.new()
+    production_autopilot_checkbox.text = "Autopilot: apply code batches with backups and continue (48-batch session limit)"
+    production_autopilot_checkbox.button_pressed = true
+    root.add_child(production_autopilot_checkbox)
 
     preview_edit = TextEdit.new()
     preview_edit.custom_minimum_size.y = 130
@@ -339,11 +356,16 @@ func _on_health_completed(result: int, response_code: int, _headers: PackedStrin
         if is_instance_valid(health_timer):
             health_timer.stop()
         _set_status("Local model ready. Offline inference enabled.")
+        if not pending_mode_after_local_ready.is_empty():
+            var queued_mode := pending_mode_after_local_ready
+            pending_mode_after_local_ready = ""
+            call_deferred("_submit", queued_mode)
     else:
         if local_runtime != null and not local_runtime.is_running():
             local_ready = false
             if is_instance_valid(health_timer):
                 health_timer.stop()
+            pending_mode_after_local_ready = ""
             _set_status("Local model process exited. Try a smaller GGUF quantization and inspect user://regen_ai/runtime/llama-server.log.")
         else:
             _set_status("Loading local model...")
@@ -355,6 +377,9 @@ func _search_store_manual() -> void:
         _set_status("Enter a Store search term.")
         return
     var kind := ""
+    var category := ""
+    if store_category_option.selected > 0:
+        category = STORE_CATEGORIES[store_category_option.selected - 1]
     match store_kind_option.selected:
         1:
             kind = "plugin"
@@ -364,8 +389,9 @@ func _search_store_manual() -> void:
             kind = "template"
     store_request_queue.clear()
     store_context = ""
-    store_request_queue.append({"query": query, "kind": kind, "category": ""})
+    store_request_queue.append({"query": query, "kind": kind, "category": category})
     store_search_auto = false
+    production_store_pending = false
     store_results_label.text = "Searching ReGen Store..."
     _fetch_next_store_request()
 
@@ -388,7 +414,9 @@ func _queue_store_asset_requests(requests: Array) -> void:
             "category": str(request.get("category", "")).strip_edges()
         })
     if store_request_queue.is_empty():
+        production_store_pending = false
         return
+    production_store_pending = true
     store_search_auto = true
     store_results_label.text = "ReGen AI is checking requested Store packages..."
     _fetch_next_store_request()
@@ -401,6 +429,8 @@ func _fetch_next_store_request() -> void:
                 preview_edit.text += "\n\nSTORE LOOKUP RESULTS\n" + store_context
             store_results_label.text = "Store lookup finished. Review package names, compatibility and licenses before installing."
             _set_status("Milestone ready. Store references added to the review.")
+            production_store_pending = false
+            _maybe_continue_production()
         else:
             store_results_label.text = store_context if not store_context.is_empty() else "No published listings matched this search."
         return
@@ -462,18 +492,27 @@ func _submit(mode: String) -> void:
         _set_status("Local model profile is missing.")
         return
     if not local_ready:
+        pending_mode_after_local_ready = mode
         _start_local_ai()
-        _set_status("Local model is starting. Wait until status reports Ready, then submit again.")
+        _set_status("Local model is starting. The queued request will start automatically when it is ready.")
         return
     if not _save_config():
         return
     if mode == "production_start":
+        production_batches_this_session = 0
+        production_store_pending = false
+        production_continue_queued = false
         production_goal = task
         production_stage_index = 0
         production_stage = PRODUCTION_STAGES[production_stage_index]
         production_active = true
         production_complete = false
         _persist_production_state()
+    if mode.begins_with("production_"):
+        if production_batches_this_session >= MAX_AUTOPILOT_BATCHES:
+            _pause_production_autopilot("Autopilot paused after 48 generation batches. Review the project, then start a new production session to continue.")
+            return
+        production_batches_this_session += 1
     active_mode = mode
     pending_production_stage = ""
     pending_production_next_stage = ""
@@ -505,6 +544,8 @@ func _submit(mode: String) -> void:
     if error != OK:
         busy = false
         _set_status("Could not reach the local model runtime. Check that it is running.")
+        if mode.begins_with("production_"):
+            _pause_production_autopilot("Autopilot paused because the local model could not be reached.")
         _update_production_controls()
 
 func _continue_production() -> void:
