@@ -6,6 +6,16 @@ const ModelManager = preload("res://addons/regen_ai/model_manager.gd")
 
 const CONFIG_PATH := "user://regen_ai.cfg"
 const STORE_SEARCH_URL := "https://store.regen-engine.workers.dev/api/v1/search/query"
+const PRODUCTION_STAGES := [
+    "Playable 3D vertical slice",
+    "Core gameplay, powers and Echo systems",
+    "Open-world regions, quests and NPC behavior",
+    "Characters, progression and alter-ego evolution",
+    "Animation, visual effects and audio",
+    "UI, save/load and fair free-to-play economy",
+    "Mobile optimization and performance profiling",
+    "QA, regression fixes and Android export readiness"
+]
 const MAX_CONTEXT_FILES := 18
 const MAX_CONTEXT_BYTES := 90000
 const MAX_PATCH_FILES := 16
@@ -37,10 +47,12 @@ var pending_files: Array[Dictionary] = []
 var pending_summary := ""
 var production_goal := ""
 var production_stage := ""
+var production_stage_index := 0
 var production_active := false
 var production_complete := false
 var pending_production_stage := ""
 var pending_production_next_stage := ""
+var pending_production_stage_complete := false
 var pending_production_complete := false
 var active_mode := "build"
 var busy := false
@@ -270,9 +282,19 @@ func _load_config() -> void:
     endpoint_edit.text = LocalRuntime.SERVER_URL
     model_edit.text = str(config.get_value("provider", "model", model_edit.text))
     production_goal = str(config.get_value("production", "goal", ""))
-    production_stage = str(config.get_value("production", "stage", ""))
     production_active = bool(config.get_value("production", "active", false))
     production_complete = bool(config.get_value("production", "complete", false))
+    var saved_stage_index := int(config.get_value("production", "stage_index", -1))
+    if saved_stage_index >= 0:
+        production_stage_index = clampi(saved_stage_index, 0, PRODUCTION_STAGES.size() - 1)
+    else:
+        var saved_stage := str(config.get_value("production", "stage", ""))
+        var matching_index := PRODUCTION_STAGES.find(saved_stage)
+        production_stage_index = matching_index if matching_index >= 0 else 0
+    if production_active and not production_complete:
+        production_stage = PRODUCTION_STAGES[production_stage_index]
+    else:
+        production_stage = str(config.get_value("production", "stage", ""))
     _update_production_controls()
 
 func _start_local_ai() -> void:
@@ -447,13 +469,15 @@ func _submit(mode: String) -> void:
         return
     if mode == "production_start":
         production_goal = task
-        production_stage = "Architecture and playable vertical slice"
+        production_stage_index = 0
+        production_stage = PRODUCTION_STAGES[production_stage_index]
         production_active = true
         production_complete = false
         _persist_production_state()
     active_mode = mode
     pending_production_stage = ""
     pending_production_next_stage = ""
+    pending_production_stage_complete = false
     pending_production_complete = false
     var context := _collect_project_context()
     if not store_context.is_empty():
@@ -491,11 +515,27 @@ func _persist_production_state() -> void:
     config.load(CONFIG_PATH)
     config.set_value("production", "goal", production_goal)
     config.set_value("production", "stage", production_stage)
+    config.set_value("production", "stage_index", production_stage_index)
     config.set_value("production", "active", production_active)
     config.set_value("production", "complete", production_complete)
     var error := config.save(CONFIG_PATH)
     if error != OK:
         _set_status("Could not save the game production checkpoint.")
+
+func _advance_production_stage() -> void:
+    production_stage_index += 1
+    if production_stage_index >= PRODUCTION_STAGES.size():
+        production_stage_index = PRODUCTION_STAGES.size() - 1
+        production_stage = ""
+        production_complete = true
+        production_active = false
+    else:
+        production_stage = PRODUCTION_STAGES[production_stage_index]
+        production_complete = false
+        production_active = true
+    _persist_production_state()
+    _update_production_controls()
+
 
 func _update_production_controls() -> void:
     if not is_instance_valid(continue_production_button):
@@ -513,13 +553,23 @@ func _build_system_prompt(mode: String) -> String:
     var production_instruction := ""
     if mode.begins_with("production_"):
         production_instruction = """
-You are running a staged game-production workflow from one natural-language brief.
-Do not try to output an entire large game in one response. Implement exactly one coherent milestone at a time, then provide the next milestone so the editor can checkpoint and continue.
-The first milestone must establish a playable vertical slice: bootable main scene, player control, camera, core interaction/combat loop, one representative enemy or challenge, and minimal readable HUD where appropriate.
-Later milestones should cover the remaining gameplay systems, world/level content, procedural art, animation, audio integration, menus/save flow, performance pass, QA and build preparation. Adapt milestones to the actual genre and project.
-Create original procedural meshes, materials, shaders, scene resources and AnimationPlayer tracks in Godot when suitable. Prefer usable low-poly or stylized geometry over empty placeholders. Never claim to have produced a binary model, texture, sound or animation unless a real file is included in the project.
-When Store packages or external generation are needed, list them in asset_requests with kind, category, query and reason. Do not invent Store results, pretend to download files, or claim a plugin/asset is installed.
-Each milestone must compile conceptually, preserve existing project behavior, include meaningful gameplay rather than TODO stubs, and name concrete quality gates. Do not mark production_complete true while runtime validation, required content or build preparation is still outstanding.
+You are running a fixed, checkpointed game-production workflow from one natural-language brief.
+The editor controls the milestone order. The required sequence is:
+1. Playable 3D vertical slice.
+2. Core gameplay, powers and Echo systems.
+3. Open-world regions, quests and NPC behavior.
+4. Characters, progression and alter-ego evolution.
+5. Animation, visual effects and audio.
+6. UI, save/load and fair free-to-play economy.
+7. Mobile optimization and performance profiling.
+8. QA, regression fixes and Android export readiness.
+Implement only the current milestone shown in the user task. Never skip ahead or claim the whole game is complete.
+Use stage_complete=true only when every required feature and quality gate for the CURRENT milestone is complete. If more work remains, set it to false so the same milestone can receive another patch batch.
+The first milestone must establish a genuinely playable 3D vertical slice: bootable main scene, touch/keyboard movement, camera, one supernatural ability loop, one representative challenge, and readable HUD.
+Create original procedural meshes, materials, shaders, scene resources and AnimationPlayer tracks in Godot when suitable. Prefer usable stylized geometry over empty placeholders. Never claim a binary model, sound, texture or animation exists unless its real file is present.
+When Store packages are needed, list them in asset_requests with kind, category, query and reason. ReGen will search the catalog. Do not invent Store results, downloads, licenses or installed plugins.
+For free-to-play progression, use transparent unlock paths and direct cosmetic purchases only. Do not add loot boxes, gambling, or randomized paid rewards.
+Each milestone must preserve the project, contain meaningful playable systems rather than TODO stubs, and name concrete quality gates. Stage completion is not proof of a successful APK/AAB build.
 """
     return """You are ReGen AI, a senior game engineering agent and production director embedded in the ReGen editor.
 You work across game design, Godot 4 GDScript/C#, 2D/3D scenes, shaders, gameplay systems, UI, procedural assets, animation resources, architecture and debugging.
@@ -529,7 +579,7 @@ Never claim a project is AAA-ready from generated code alone. Large productions 
 Do not request or expose secrets. Never include API keys in generated files. Never generate shell scripts, executable binaries, project.godot changes, editor settings, or files outside the project source folders.
 """ + mode_instruction + production_instruction + """
 Respond with ONLY one valid JSON object using this schema:
-{"summary":"short result","stage_title":"milestone name or empty","next_stage":"next milestone or empty","production_complete":false,"files":[{"path":"scripts/example.gd","content":"complete UTF-8 file content"}],"asset_requests":[{"kind":"asset or plugin","category":"Store category","query":"search phrase","reason":"why it is needed"}],"quality_gates":["specific checks"],"next_steps":["specific validation or next task"]}
+{"summary":"short result","stage_complete":false,"files":[{"path":"scripts/example.gd","content":"complete UTF-8 file content"}],"asset_requests":[{"kind":"asset or plugin","category":"Store category","query":"search phrase","reason":"why it is needed"}],"quality_gates":["specific checks"],"next_steps":["specific validation or next task"]}
 Rules:
 - Maximum 16 files, maximum 900000 total content characters.
 - Paths must be relative, use forward slashes, and have one of: .gd .tscn .tres .gdshader .gdshaderinc .cs .json .cfg .md .txt
@@ -538,7 +588,7 @@ Rules:
 - Do not use empty placeholder scripts or claim an unimplemented feature is complete.
 - asset_requests describe needs only; they are not proof of a download or installation.
 - For plan mode, files must be an empty array.
-- For production mode, return one milestone only, with stage_title, next_stage, production_complete, asset_requests and quality_gates.
+- For production mode, return work for the current milestone only. Set stage_complete=true only when that exact milestone is fully done; otherwise keep it false. Never self-advance or claim the complete game is finished.
 """
 
 func _collect_project_context() -> String:
@@ -626,11 +676,14 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
         return
     pending_summary = str(parsed.get("summary", "Proposed project update"))
     if active_mode.begins_with("production_"):
-        pending_production_stage = str(parsed.get("stage_title", production_stage))
-        pending_production_next_stage = str(parsed.get("next_stage", ""))
-        pending_production_complete = bool(parsed.get("production_complete", false))
-        if pending_production_stage.is_empty():
-            pending_production_stage = production_stage
+        pending_production_stage = production_stage
+        pending_production_stage_complete = bool(parsed.get("stage_complete", false))
+        var next_stage_index := production_stage_index + 1
+        if next_stage_index < PRODUCTION_STAGES.size():
+            pending_production_next_stage = PRODUCTION_STAGES[next_stage_index]
+        else:
+            pending_production_next_stage = "All generation stages complete"
+        pending_production_complete = pending_production_stage_complete and production_stage_index == PRODUCTION_STAGES.size() - 1
     pending_files.clear()
     var total_bytes := 0
     for item in parsed.get("files", []):
@@ -660,9 +713,9 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
         asset_requests = asset_requests_value
     var preview := pending_summary
     if active_mode.begins_with("production_"):
-        preview += "\n\nMilestone: " + pending_production_stage
-        preview += "\nNext milestone: " + (pending_production_next_stage if not pending_production_next_stage.is_empty() else "Final validation")
-        preview += "\nGeneration stages complete: " + ("yes" if pending_production_complete else "no")
+        preview += "\n\nMilestone " + str(production_stage_index + 1) + "/" + str(PRODUCTION_STAGES.size()) + ": " + pending_production_stage
+        preview += "\nCurrent milestone complete: " + ("yes" if pending_production_stage_complete else "not yet")
+        preview += "\nNext required milestone: " + (pending_production_next_stage if pending_production_stage_complete else pending_production_stage)
         if not asset_requests.is_empty():
             preview += "\n\nStore / asset requirements:"
             for request in asset_requests.slice(0, 8):
@@ -682,6 +735,9 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
     if not next_steps.is_empty():
         preview += "\n\nNext steps:\n• " + "\n• ".join(PackedStringArray(next_steps).slice(0, 6))
     preview_edit.text = preview
+    if active_mode.begins_with("production_") and pending_files.is_empty() and pending_production_stage_complete:
+        _advance_production_stage()
+        preview_edit.text += "\n\nCheckpoint accepted. Next: " + (production_stage if production_active else "Generation stages complete")
     transcript.append_text("\n\n[b]ReGen AI[/b]\n" + pending_summary.c_escape())
     apply_button.disabled = pending_files.is_empty()
     _set_status("Plan ready." if pending_files.is_empty() else "Milestone ready for review.")
@@ -738,16 +794,18 @@ func _apply_pending_files(dialog: ConfirmationDialog) -> void:
         EditorInterface.get_resource_filesystem().scan()
     var expected_files := pending_files.size()
     if active_mode.begins_with("production_") and applied == expected_files:
-        production_stage = pending_production_next_stage
-        production_complete = pending_production_complete
-        production_active = not production_complete and not production_stage.is_empty()
-        _persist_production_state()
-        if production_complete:
-            _set_status("Generation milestones complete. Runtime QA and APK/AAB builds still need verification.")
-        elif production_active:
-            _set_status("Milestone applied. Next: " + production_stage)
+        if pending_production_stage_complete:
+            _advance_production_stage()
+            if production_complete:
+                _set_status("Generation stages complete. Runtime QA and APK/AAB builds still need verification.")
+            else:
+                _set_status("Milestone applied. Next: " + production_stage)
         else:
-            _set_status("Milestone applied. Ask ReGen AI for the final validation stage.")
+            production_stage = PRODUCTION_STAGES[production_stage_index]
+            production_complete = false
+            production_active = true
+            _persist_production_state()
+            _set_status("Patch applied. Continue the current milestone: " + production_stage)
     else:
         _set_status("Applied " + str(applied) + " of " + str(expected_files) + " files.")
     pending_files.clear()
