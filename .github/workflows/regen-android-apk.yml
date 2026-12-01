@@ -25,6 +25,7 @@ on:
       - "thirdparty/**"
       - "version.py"
       - ".github/workflows/regen-android-apk.yml"
+      - "tools/regen-mcp/ai-addon/**"
   workflow_dispatch:
 
 permissions:
