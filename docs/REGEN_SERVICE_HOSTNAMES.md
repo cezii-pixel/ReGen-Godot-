@@ -9,14 +9,15 @@ All services use the Cloudflare Workers subdomain namespace `regen-engine`.
 | Engine downloads and product home | https://engine.regen-engine.workers.dev | `engine` | Official entry point for editor downloads and release information |
 | Asset Store | https://store.regen-engine.workers.dev | `store` | Storefront and asset catalog UI |
 | Public API | https://api.regen-engine.workers.dev/api/v1/ | `api` | Catalog API for the Store and ReGen Editor |
-| MCP bridge | https://regen-engine-mcp.regen-engine.workers.dev/mcp | `regen-engine-mcp` | Existing agent bridge, retained for compatibility |
-| Legacy Store endpoint | https://regen-store-api.regen-engine.workers.dev | `regen-store-api` | Compatibility endpoint retained during migration |
+| MCP bridge | https://regen-engine-mcp.regen-engine.workers.dev/mcp | `regen-engine-mcp` | Remote MCP endpoint for ChatGPT and paired local agents |
+| Service status | Not publicly enabled | source: `infra/workers/status/worker.js` | Keep unlinked until a dedicated Worker deployment is configured and verified |
+| Legacy Store API | https://regen-store-api.regen-engine.workers.dev | `regen-store-api` | Compatibility only; do not use for new integrations |
 
 ## Reserved names
 
 - `community.regen-engine.workers.dev`: future community surface. Deploy only when identity, moderation and community features are ready.
 - `docs.regen-engine.workers.dev`: future documentation portal. Source documentation remains in this repository until then.
-- `status.regen-engine.workers.dev`: future public service status page.
+- `status.regen-engine.workers.dev`: reserved only; do not publish links until the status Worker is configured, deployed, and health-checked.
 
 ## Workers.dev limitation
 
@@ -28,4 +29,12 @@ The download portal links to GitHub Releases. It must not advertise an installer
 
 ## Store and API
 
-The Store and API are separate Worker scripts with the same D1 catalog binding. The API hostname returns a JSON service descriptor at `/` and serves the versioned catalog under `/api/v1/`. Package delivery remains unavailable until Cloudflare R2 is enabled, bound as `PACKAGES`, and verified with an end-to-end package upload/download test.
+The Store and API are separate Worker scripts with the same D1 catalog binding. Use `https://store.regen-engine.workers.dev/` for the storefront and `https://api.regen-engine.workers.dev/api/v1/` as the canonical API base for editor integrations. The root API URL is a service descriptor, not the catalog base. The legacy `regen-store-api` hostname is compatibility-only. Package delivery remains unavailable until Cloudflare R2 is enabled, bound as `PACKAGES`, and verified with an end-to-end package upload/download test.
+
+## URL rules
+
+- Use HTTPS for every public endpoint.
+- Use the canonical hostnames in this table for all new links, docs, clients, and integrations.
+- Keep API paths versioned under `/api/v1/`; do not point clients at a Worker root when they need catalog data.
+- Treat CI artifacts as temporary build outputs. Use GitHub Releases for stable public download links.
+- Do not link reserved or source-only hostnames as if they were live services.
