@@ -18,7 +18,7 @@ const hex = (bytes) => [...new Uint8Array(bytes)].map((value) => value.toString(
 const sha256 = async (value) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 const bearer = (request) => {
   const value = request.headers.get("authorization") || "";
-  const match = value.match(/^Bearer\\s+(rg_live_[a-f0-9]{40})$/i);
+  const match = value.match(/^Bearer\s+(rg_live_[a-f0-9]{40})$/i);
   return match ? match[1] : "";
 };
 const jsonCors = (data, status = 200, extra = {}) => {
