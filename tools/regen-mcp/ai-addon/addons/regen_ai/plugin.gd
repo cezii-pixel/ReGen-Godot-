@@ -279,6 +279,23 @@ func _build_panel() -> Control:
     build_button.text = "Build / Iterate"
     build_button.pressed.connect(_submit.bind("build"))
     actions.add_child(build_button)
+    var validate_button := Button.new()
+    validate_button.text = "Validate Project"
+    validate_button.tooltip_text = "Parse and load the project's Godot scripts, scenes, resources and configuration."
+    validate_button.pressed.connect(_validate_current_project)
+    actions.add_child(validate_button)
+    var run_main_button := Button.new()
+    run_main_button.text = "Run Main"
+    run_main_button.pressed.connect(_run_main_scene)
+    actions.add_child(run_main_button)
+    var run_current_button := Button.new()
+    run_current_button.text = "Run Current"
+    run_current_button.pressed.connect(_run_current_scene)
+    actions.add_child(run_current_button)
+    var stop_button := Button.new()
+    stop_button.text = "Stop"
+    stop_button.pressed.connect(_stop_playtest)
+    actions.add_child(stop_button)
     root.add_child(actions)
 
     var production_actions := HBoxContainer.new()
@@ -735,6 +752,69 @@ func _on_store_search_completed(result: int, response_code: int, _headers: Packe
             store_context += " | " + str(asset.get("store_url", ""))
     _fetch_next_store_request()
 
+
+
+func _validate_current_project() -> void:
+    if busy:
+        return
+    busy = true
+    apply_button.disabled = true
+    _update_production_controls()
+    _set_status("Validating project resources with Godot...")
+    var paths: Array[String] = []
+    _scan_context("res://", paths)
+    var files: Array[Dictionary] = []
+    var limit := mini(paths.size(), 120)
+    for index in range(limit):
+        files.append({"path": paths[index].trim_prefix("res://")})
+    var diagnostics := await _validate_generated_files(files)
+    busy = false
+    if diagnostics.is_empty():
+        _set_status("Godot resource validation passed for " + str(files.size()) + " project files. Run the main scene to check runtime behavior.")
+        preview_edit.text = "PROJECT VALIDATION PASSED\nGodot parsed or loaded the supported project scripts, scenes, resources and configuration files.\nFiles checked: " + str(files.size()) + "\nRuntime playtesting and Android export are separate checks."
+    else:
+        preview_edit.text = "PROJECT VALIDATION FOUND " + str(diagnostics.size()) + " ISSUE(S)\n\n" + "\n".join(diagnostics.slice(0, 40))
+        _set_status("Godot resource validation found " + str(diagnostics.size()) + " issue(s).")
+    _update_production_controls()
+
+
+func _run_main_scene() -> void:
+    if EditorInterface.is_playing_scene():
+        _set_status("A playtest is already running. Stop it before launching another scene.")
+        return
+    var config := ConfigFile.new()
+    if config.load("res://project.godot") != OK:
+        _set_status("Cannot run the main scene: project.godot could not be parsed.")
+        return
+    var main_scene := str(config.get_value("application", "run/main_scene", "")).strip_edges()
+    if main_scene.is_empty():
+        _set_status("No main scene is configured in project.godot. Use Run Current for the open scene.")
+        return
+    var packed_scene := ResourceLoader.load(main_scene, "PackedScene") as PackedScene
+    if packed_scene == null:
+        _set_status("The configured main scene could not be loaded: " + main_scene)
+        return
+    EditorInterface.play_main_scene()
+    _set_status("Main scene launch requested. Check Godot's Output and Debugger panels for runtime errors.")
+
+
+func _run_current_scene() -> void:
+    if EditorInterface.is_playing_scene():
+        _set_status("A playtest is already running. Stop it before launching another scene.")
+        return
+    if EditorInterface.get_edited_scene_root() == null:
+        _set_status("No scene is currently open.")
+        return
+    EditorInterface.play_current_scene()
+    _set_status("Current scene launch requested. Check Godot's Output and Debugger panels for runtime errors.")
+
+
+func _stop_playtest() -> void:
+    if not EditorInterface.is_playing_scene():
+        _set_status("No playtest is currently running.")
+        return
+    EditorInterface.stop_playing_scene()
+    _set_status("Playtest stopped.")
 
 func _submit(mode: String) -> void:
     if busy:
