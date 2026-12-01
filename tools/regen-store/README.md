@@ -1,13 +1,14 @@
 # ReGen Store API
 
-A first-party catalog API for ReGen-curated Godot/ReGen packages. It is designed for Cloudflare Workers, D1, and R2 and implements the read endpoints expected by the current ReGen editor Asset Store client.
+A first-party creator store for ReGen-curated plugins, project templates and game assets, backed by a catalog API for the ReGen editor. It is designed for Cloudflare Workers, D1, and R2 and implements the read endpoints expected by the current ReGen editor Asset Store client.
 
 ## What is implemented
 
 - API health endpoint at `/api/v1/`.
 - Featured category/tag list at `/api/v1/tags/?featured_only=true`.
 - License list at `/api/v1/licenses/`.
-- Search with pagination, text, tag, asset/template type, and license filters.
+- Search with pagination, text, tag, package kind (plugin, asset, template), category, and license filters.
+- A creator-facing Store website with separate package-type navigation and production categories: 3D, 2D, Animation, Audio, Characters, Environments, Materials, Shaders, VFX, UI, AI, Tools, Gameplay, Physics, Networking, Terrain, Vegetation, Fonts, Editor Tools, Importers, Navigation, Multiplayer, Procedural Generation, Particles, Lighting and World Building.
 - Asset details and release metadata at `/api/v1/assets/{publisher}/{slug}/`.
 - ZIP package delivery from a private-by-default R2 bucket binding.
 - CORS for editor clients.
