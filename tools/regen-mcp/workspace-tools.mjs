@@ -79,8 +79,8 @@ export async function inspectWorkspace({ workspaceRoot }) {
     if (stat.isFile() && !stat.isSymbolicLink() && stat.size <= 1024 * 1024) {
       const text = await readFile(projectPath, "utf8");
       const get = (key) => {
-        const match = text.match(new RegExp("^" + key.replace(/[.*+?^${}()|[\\]\\]/g, "\\$&") + "\\s*=\\s*(.+)$", "m"));
-        return match ? match[1].trim().replace(/^["']|["']$/g, "") : "";
+        const line = text.split(/\r?\n/).find(item => item.trimStart().startsWith(key + "="));
+        return line ? line.slice(line.indexOf("=") + 1).trim().replace(/^['"]|['"]$/g, "") : "";
       };
       project.name = get("config/name") || project.name;
       project.main_scene = get("run/main_scene");
