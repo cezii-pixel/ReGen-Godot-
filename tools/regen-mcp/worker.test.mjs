@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "./worker.js";
 
-async function mcp(request, sessionId) {
+async function mcp(request, sessionId, env = {}) {
   const headers = { "content-type": "application/json", "accept": "application/json, text/event-stream" };
   if (sessionId) {
     headers["mcp-session-id"] = sessionId;
@@ -12,7 +12,7 @@ async function mcp(request, sessionId) {
     method: "POST",
     headers,
     body: JSON.stringify(request)
-  }), {});
+  }), env);
   const data = await response.json();
   return { response, data };
 }
@@ -37,6 +37,10 @@ test("MCP tools/list exposes project, asset, engine, Blender and release operati
     "regen_pair_device",
     "regen_device_workspace",
     "regen_device_create_project_files",
+    "regen_device_project_inspect",
+    "regen_device_search",
+    "regen_device_build",
+    "regen_device_test_project",
     "regen_device_create_game_project",
     "regen_device_install_ai_addon",
     "regen_device_asset_import",
@@ -61,4 +65,64 @@ test("capabilities clearly describe Blender and outstanding visual automation", 
   assert.match(text, /Android AAB export/);
   assert.match(text, /Automated game UI interaction/);
   assert.match(text, /release signing configuration/);
+});
+
+function fakeRelay(calls) {
+  let sequence = 0;
+  return {
+    RELAY: {
+      idFromName: () => "regen-global-relay",
+      get: () => ({
+        fetch: async (url, init) => {
+          const route = new URL(url).pathname;
+          const body = JSON.parse(init.body);
+          calls.push({ route, body });
+          if (route === "/enqueue") {
+            sequence += 1;
+            return new Response(JSON.stringify({ jobId: "00000000-0000-4000-8000-" + String(sequence).padStart(12, "0"), status: "queued" }), { status: 200 });
+          }
+          if (route === "/status") {
+            return new Response(JSON.stringify({ job: { status: "completed", result: { ok: true } } }), { status: 200 });
+          }
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        }
+      })
+    }
+  };
+}
+
+test("device tools queue project inspection, search, file I/O and build/test jobs", async () => {
+  const calls = [];
+  const env = fakeRelay(calls);
+  const initialized = await mcp({
+    jsonrpc: "2.0", id: 1, method: "initialize",
+    params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "unit-test", version: "1" } }
+  }, undefined, env);
+  const session = initialized.response.headers.get("mcp-session-id");
+  assert.ok(session);
+
+  const call = async (id, name, args = {}) => {
+    const result = await mcp({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }, session, env);
+    assert.equal(result.response.status, 200);
+    assert.equal(result.data.result.isError, undefined);
+    return JSON.parse(result.data.result.content[0].text);
+  };
+
+  await call(2, "regen_device_project_inspect");
+  await call(3, "regen_device_search", { query: "extends CharacterBody3D", max_results: 10 });
+  await call(4, "regen_device_list", { path: "scenes" });
+  await call(5, "regen_device_read", { path: "project.godot" });
+  await call(6, "regen_device_write", { path: "scripts/player.gd", content: "extends CharacterBody3D\\n" });
+  const build = await call(7, "regen_device_build", { mode: "apk", preset: "Android", output: "builds/game.apk" });
+  const testResult = await call(8, "regen_device_test_project");
+
+  const queued = calls.filter(item => item.route === "/enqueue").map(item => item.body.command);
+  assert.deepEqual(queued.map(item => item.type), ["inspect", "search", "list", "read", "write", "engine_task", "debug_cycle"]);
+  assert.equal(queued[1].query, "extends CharacterBody3D");
+  assert.equal(queued[4].path, "scripts/player.gd");
+  assert.equal(queued[5].operation, "export_apk");
+  assert.equal(queued[5].preset, "Android");
+  assert.equal(queued[5].output, "builds/game.apk");
+  assert.deepEqual(build.build.preflight, ["import", "validate"]);
+  assert.equal(testResult.status, "queued");
 });
