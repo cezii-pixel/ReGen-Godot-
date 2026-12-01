@@ -24,6 +24,7 @@ const MAX_CONTEXT_FILES := 24
 const MAX_CONTEXT_BYTES := 48000
 const MAX_PATCH_FILES := 16
 const MAX_PATCH_BYTES := 900000
+const MAX_AGENT_TOOL_CALLS := 8
 const ALLOWED_EXTENSIONS := [".gd", ".tscn", ".tres", ".gdshader", ".gdshaderinc", ".cs", ".json", ".cfg", ".md", ".txt"]
 
 var local_runtime: LocalRuntime
@@ -74,6 +75,15 @@ var health_http: HTTPRequest
 var health_timer: Timer
 var health_request_busy := false
 var local_ready := false
+var provider_test_http: HTTPRequest
+var provider_test_button: Button
+var provider_test_busy := false
+var agent_messages: Array = []
+var agent_tool_call_count := 0
+var agent_cloud_mode := false
+var agent_api_key := ""
+var agent_request_url := ""
+var agent_request_headers := PackedStringArray()
 
 func _enter_tree() -> void:
     local_runtime = LocalRuntime.new()
@@ -94,6 +104,10 @@ func _enter_tree() -> void:
     health_http.timeout = 4.0
     add_child(health_http)
     health_http.request_completed.connect(_on_health_completed)
+    provider_test_http = HTTPRequest.new()
+    provider_test_http.timeout = 25.0
+    add_child(provider_test_http)
+    provider_test_http.request_completed.connect(_on_provider_test_completed)
     health_timer = Timer.new()
     health_timer.wait_time = 2.0
     health_timer.timeout.connect(_check_local_health)
@@ -109,6 +123,8 @@ func _exit_tree() -> void:
         health_timer.stop()
     if is_instance_valid(health_http):
         health_http.cancel_request()
+    if is_instance_valid(provider_test_http):
+        provider_test_http.cancel_request()
     if is_instance_valid(http):
         http.cancel_request()
     if is_instance_valid(store_http):
@@ -175,6 +191,10 @@ func _build_panel() -> Control:
     save_button.text = "Connect / Start selected AI"
     save_button.pressed.connect(_connect_selected_provider)
     model_row.add_child(save_button)
+    provider_test_button = Button.new()
+    provider_test_button.text = "Test cloud connection"
+    provider_test_button.pressed.connect(_test_cloud_connection)
+    model_row.add_child(provider_test_button)
     root.add_child(model_row)
 
     var store_heading := Label.new()
@@ -430,11 +450,15 @@ func _on_provider_selected(index: int) -> void:
         if model_edit.text.strip_edges().is_empty() or model_edit.text == "local-model":
             model_edit.text = "anthropic/claude-opus-5.5"
         api_key_edit.visible = true
+        if is_instance_valid(provider_test_button):
+            provider_test_button.visible = true
     else:
         endpoint_edit.text = LocalRuntime.SERVER_URL
         if model_edit.text.strip_edges().is_empty() or model_edit.text.begins_with("anthropic/"):
             model_edit.text = "local-model"
         api_key_edit.visible = false
+        if is_instance_valid(provider_test_button):
+            provider_test_button.visible = false
 
 
 func _connect_selected_provider() -> void:
@@ -445,12 +469,74 @@ func _connect_selected_provider() -> void:
         if key.is_empty():
             _set_status("Enter an OpenRouter API key. It is kept in memory and not saved in project files.")
             return
-        if not _save_config():
-            return
-        local_ready = true
-        _set_status("Cloud provider selected. The first prompt will verify the connection: " + model_edit.text.strip_edges())
+        _test_cloud_connection()
         return
     _start_local_ai()
+
+
+func _test_cloud_connection() -> void:
+    if provider_option == null or provider_option.selected != 1:
+        _set_status("Select OpenRouter before testing the cloud connection.")
+        return
+    if provider_test_busy:
+        return
+    var key := api_key_edit.text.strip_edges()
+    if key.is_empty():
+        key = OS.get_environment("OPENROUTER_API_KEY").strip_edges()
+    if key.is_empty():
+        _set_status("Enter an OpenRouter API key. It remains in memory only.")
+        return
+    if not _save_config():
+        return
+    var url := endpoint_edit.text.strip_edges().trim_suffix("/")
+    if not url.ends_with("/models"):
+        url += "/models"
+    var headers := PackedStringArray([
+        "Authorization: Bearer " + key,
+        "HTTP-Referer: https://engine.regen-engine.workers.dev",
+        "X-Title: ReGen Engine Ziyu"
+    ])
+    provider_test_busy = true
+    if is_instance_valid(provider_test_button):
+        provider_test_button.disabled = true
+    _set_status("Testing OpenRouter authentication and model catalog...")
+    var request_error := provider_test_http.request(url, headers)
+    if request_error != OK:
+        provider_test_busy = false
+        if is_instance_valid(provider_test_button):
+            provider_test_button.disabled = false
+        _set_status("Could not start the cloud connection test (error " + str(request_error) + ").")
+
+
+func _on_provider_test_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+    provider_test_busy = false
+    if is_instance_valid(provider_test_button):
+        provider_test_button.disabled = false
+    if result != HTTPRequest.RESULT_SUCCESS:
+        _set_status("Cloud connection test failed. Check internet access, TLS and the OpenRouter endpoint.")
+        return
+    var response: Variant = JSON.parse_string(body.get_string_from_utf8())
+    if response_code < 200 or response_code >= 300:
+        var detail := "HTTP " + str(response_code)
+        if response is Dictionary:
+            var error_value: Variant = response.get("error", {})
+            if error_value is Dictionary:
+                detail += ": " + str(error_value.get("message", "request rejected"))
+        _set_status("OpenRouter connection failed: " + detail)
+        return
+    if not response is Dictionary or not response.get("data", []) is Array:
+        _set_status("OpenRouter responded, but its model catalog format was unexpected.")
+        return
+    var selected_model := model_edit.text.strip_edges()
+    var model_found := false
+    for item in response.data:
+        if item is Dictionary and str(item.get("id", "")) == selected_model:
+            model_found = true
+            break
+    if model_found:
+        _set_status("Connected to OpenRouter. Model is listed and ready: " + selected_model)
+    else:
+        _set_status("OpenRouter authentication succeeded, but this model ID was not found in the catalog: " + selected_model)
 
 
 func _start_local_ai() -> void:
