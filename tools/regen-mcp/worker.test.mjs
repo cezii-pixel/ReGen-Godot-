@@ -130,3 +130,55 @@ test("device tools queue project inspection, search, file I/O and build/test job
   assert.deepEqual(build.build.preflight, ["import", "validate"]);
   assert.equal(testResult.status, "queued");
 });
+
+test("Ziyu addon installation queues the current pinned revision", async () => {
+  const calls = [];
+  const env = fakeRelay(calls);
+  const initialized = await mcp({
+    jsonrpc: "2.0", id: 1, method: "initialize",
+    params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "unit-test", version: "1" } }
+  }, undefined, env);
+  const session = initialized.response.headers.get("mcp-session-id");
+  assert.ok(session);
+
+  const response = await mcp({
+    jsonrpc: "2.0", id: 2, method: "tools/call",
+    params: { name: "regen_device_install_ai_addon", arguments: {} }
+  }, session, env);
+  assert.equal(response.response.status, 200);
+  assert.equal(response.data.result.isError, undefined);
+  const command = calls.find(item => item.route === "/enqueue")?.body.command;
+  assert.equal(command?.type, "install_ai_addon");
+  assert.equal(command?.revision, "fbc06e692b80d6f9ee977692d543abc7337e3a5f");
+  assert.match(response.data.result.content[0].text, /Ziyu bottom panel/);
+});
+
+test("3D Android starter queues six files and directs users to install the full Ziyu dock", async () => {
+  const calls = [];
+  const env = fakeRelay(calls);
+  const initialized = await mcp({
+    jsonrpc: "2.0", id: 1, method: "initialize",
+    params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "unit-test", version: "1" } }
+  }, undefined, env);
+  const session = initialized.response.headers.get("mcp-session-id");
+  assert.ok(session);
+
+  const response = await mcp({
+    jsonrpc: "2.0", id: 2, method: "tools/call",
+    params: {
+      name: "regen_device_create_game_project",
+      arguments: { title: "Project Aetheria", perspective: "3d", platform: "android" }
+    }
+  }, session, env);
+  assert.equal(response.response.status, 200);
+  assert.equal(response.data.result.isError, undefined);
+  const payload = JSON.parse(response.data.result.content[0].text);
+  const command = calls.find(item => item.route === "/enqueue")?.body.command;
+  assert.equal(command?.type, "project_files");
+  assert.equal(command?.files.length, 6);
+  assert.equal(payload.template.files.length, 6);
+  assert.match(payload.next, /regen_device_install_ai_addon/);
+  assert.match(payload.next, /operation=validate/);
+  assert.match(payload.next, /operation=smoke_test/);
+});
+

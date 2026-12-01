@@ -101,7 +101,7 @@ const TOOLS = [
   },
   {
     name: "regen_device_create_game_project",
-    description: "Generate a minimal Godot 4 starter project with project.godot, a runnable 2D or 3D main scene, a GDScript controller/demo, and a README. Creates four new files in the paired workspace and requires local CREATE confirmation. Use an empty project folder because existing files are never overwritten.",
+    description: "Generate a minimal Godot 4 starter project with project.godot, a runnable 2D or 3D main scene, a GDScript controller/demo, a README, and a basic Ziyu placeholder. Creates six new files in the paired workspace and requires local CREATE confirmation. Use an empty project folder because existing files are never overwritten.",
     inputSchema: { type: "object", properties: { title: { type: "string", minLength: 1, maxLength: 80 }, perspective: { type: "string", enum: ["2d", "3d"] }, platform: { type: "string", enum: ["desktop", "android", "ios", "web", "desktop-and-mobile"] } }, required: ["title", "perspective"], additionalProperties: false },
     securitySchemes: [{ type: "noauth" }],
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
@@ -387,14 +387,14 @@ async function handle(request, env) {
       }
       if (params.name === "regen_device_install_ai_addon") {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
-        const queued = await relayCall(env, "/enqueue", { sessionId, command: { type: "install_ai_addon", revision: "7e07b7ecfea8d874c45378dbb390715e7b3060ec" } });
-        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "The paired device downloads the pinned addon source, shows all target paths and hashes, backs up replaced files, and requires INSTALL confirmation.", next: "Open the project in ReGen and select the ReGen AI bottom panel. Configure a compatible model endpoint." }), origin);
+        const queued = await relayCall(env, "/enqueue", { sessionId, command: { type: "install_ai_addon", revision: "fbc06e692b80d6f9ee977692d543abc7337e3a5f" } });
+        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, local_confirmation: "The paired device downloads the pinned addon source, shows all target paths and hashes, backs up replaced files, and requires INSTALL confirmation.", next: "Open the project in ReGen and select the Ziyu bottom panel. Configure a compatible model endpoint." }), origin);
       }
       if (params.name === "regen_device_create_game_project") {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
         const files = createGameTemplate({ title: args.title, perspective: args.perspective, platform: args.platform || "desktop" });
         const queued = await relayCall(env, "/enqueue", { sessionId, command: { type: "project_files", files } });
-        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, template: { title: args.title, perspective: args.perspective, platform: args.platform || "desktop", files: files.map(file => file.path) }, local_confirmation: "The paired device lists four new files and requires CREATE confirmation. Existing files are never overwritten.", next: "After creation, call regen_device_engine_task with operation=validate, then smoke_test." }), origin);
+        return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, template: { title: args.title, perspective: args.perspective, platform: args.platform || "desktop", files: files.map(file => file.path) }, local_confirmation: "The paired device lists six new files and requires CREATE confirmation. Existing files are never overwritten.", next: "After creation, call regen_device_install_ai_addon to install the full Ziyu dock, then run regen_device_engine_task with operation=validate and operation=smoke_test." }), origin);
       }
       if (params.name === "regen_device_create_project_files") {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
