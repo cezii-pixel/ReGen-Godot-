@@ -27,7 +27,7 @@ The Community Worker reuses `community_topics` and `community_posts`. The social
 - Roles: member, moderator, admin.
 - The first account can claim the initial owner role through a one-time setup code. The code hash is stored in D1 and is removed after use.
 - Admins can grant/revoke verification, change roles and suspend/restore members.
-- Moderators can review reports, reply to reports, set status and record a resolution.
+- Moderators can review reports, reply to reports, set status and record a resolution. Reporters receive a notification and can review moderator replies under My reports.
 - Moderation changes are written to `community_moderation_events`.
 - Members cannot grant themselves verified status or elevate their role.
 
@@ -49,7 +49,7 @@ Community Ziyu has public `web_search` and `web_open` tool definitions and uses 
 - `GET /api/users/:username`, `POST /api/users/:username/follow`, `POST /api/users/:username/block`
 - `GET /api/community/chat`, `POST /api/community/chat`, `POST /api/community/chat/:id/react`
 - `GET /api/messages`, `GET /api/messages/:username`, `POST /api/messages/:username`, `POST /api/messages/:id/react`
-- `POST /api/report`, `GET /api/notifications`, `POST /api/notifications/read`
+- `POST /api/report`, `GET /api/my-reports`, `GET /api/notifications`, `POST /api/notifications/read`
 - `PATCH /api/profile`, `GET /api/admin/summary`, `GET /api/admin/reports`, `PATCH /api/admin/reports/:id`
 - `GET /api/admin/users`, `PATCH /api/admin/users/:id`, `GET /api/admin/audit`
 - `POST /api/ziyu/chat`
