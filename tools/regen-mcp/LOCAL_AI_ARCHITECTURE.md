@@ -26,13 +26,13 @@ The ReGen AI dock imports a user-selected `.gguf` model asynchronously, validate
 - Do not download a multi-gigabyte model without explicit user action and a storage-size warning.
 
 ## Agent capabilities
-The local model provides reasoning and code generation. ReGen's project tools provide bounded file/scene inspection, patch previews, backup-protected writes, procedural scene/mesh/material/shader generation, AnimationPlayer/AnimationTree resources, debugging, and resource validation. Production mode runs a checkpointed eight-stage workflow and can iterate in bounded batches until the model reports the current milestone complete. Store lookups add catalog metadata to the model context; they do not download or install packages. Blender automation is available only when Blender is installed locally.
+The local model provides reasoning and code generation. ReGen's project tools provide bounded file/scene inspection, patch previews, transactional backup-and-rollback writes, procedural scene/mesh/material/shader generation, AnimationPlayer/AnimationTree resources, debugging, and resource validation. Production mode runs a checkpointed eight-stage workflow and can iterate in bounded batches until the model reports the current milestone complete. Store lookups add catalog metadata to the model context; they do not download or install packages until the account's R2 package storage is enabled and populated. Blender automation and external asset import are available through the separate paired MCP agent only when Blender is installed locally and the source host is explicitly allowlisted.
 
 ## End-to-end production workflow
 1. The user gives one natural-language brief in the ReGen AI dock and selects **Build a complete game**.
 2. The local model receives a bounded project snapshot, the original brief, the current milestone, validation errors from the previous batch, and any ReGen Store search metadata.
 3. It returns strict JSON containing a summary, complete project file contents, Store package requests, quality gates and next steps.
-4. ReGen validates every path and patch size, writes a backup before replacing existing files, asks Godot to rescan, and loads generated GDScript/scene/resource/shader files to catch parse/load failures.
+4. ReGen validates every path and patch size, creates backups before replacing existing files, applies each batch transactionally with rollback on write failure, asks Godot to rescan, and loads generated GDScript/scene/resource/shader files to catch parse/load failures.
 5. When validation fails, the error report is fed into the next local repair batch. When it passes, the production checkpoint advances only when the model explicitly marks the current milestone complete.
 6. Autopilot is bounded to 48 generation batches per session. It can be paused, resumed and reviewed. It is not an unlimited background agent.
 7. Final Android APK/AAB export is a separate build-and-device-validation step. A completed generation checklist does not prove a signed, installable or performant release.
@@ -51,9 +51,9 @@ The agent must distinguish catalog discovery from package installation. It must 
 3D asset creation and animation are tool pipelines, not abilities inherently contained in the model. Binary GLB/FBX output must only be claimed when the asset pipeline actually generated it. Destructive edits, builds, and publishing require explicit approval and rollback.
 
 ## Android build
-The `regen-android-apk.yml` and `regen-android-build.yml` workflows build llama.cpp for `arm64-v8a`, package the local server executable into the Android editor APK, and verify that the executable is present. The Android Kotlin bridge starts/stops that process. Device-level runtime tests are still required to validate executable launch permissions, memory behavior, and model compatibility across Android devices.
+The `.github/workflows/regen-android-build.yml` and `.github/workflows/regen-android-apk.yml` workflows compile llama.cpp for `arm64-v8a`, package the local server executable into the Android editor APK, and verify that the executable is present. CI completion and a successful on-device inference test are separate gates. The Android Kotlin bridge starts/stops that process. Device-level runtime tests are still required to validate executable launch permissions, memory behavior, and model compatibility across Android devices.
 
 ## Known delivery boundaries
 - The Android server is built and packaged by CI; the model remains a separate user-installed file.
-- Desktop llama-server packaging must be added to the Windows, Linux, and macOS release pipelines before desktop builds can be described as self-contained.
+- Desktop builds need a user-supplied compatible llama-server executable, selected through the dock's local runtime installer; desktop runtime binaries are not bundled.
 - A full AAA-scale game is an iterative production workflow, not a guaranteed single-prompt result.
