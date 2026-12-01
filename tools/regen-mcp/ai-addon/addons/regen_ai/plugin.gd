@@ -14,7 +14,7 @@ const PRODUCTION_STAGES := [
     "Animation, visual effects and audio",
     "UI, save/load and fair free-to-play economy",
     "Mobile optimization and performance profiling",
-    "QA, regression fixes and Android export readiness"
+    "QA, regression fixes and Android APK/AAB export readiness"
 ]
 const STORE_CATEGORIES := ["3D", "2D", "Animation", "Audio", "Characters", "Environments", "Materials", "Shaders", "VFX", "UI", "AI", "Tools", "Gameplay", "Physics", "Networking", "Terrain", "Vegetation", "Fonts", "Editor Tools", "Importers", "Navigation", "Multiplayer", "Procedural Generation", "Particles", "Lighting", "World Building"]
 const PRODUCTION_MANIFEST_PATH := "docs/REGEN_PRODUCTION_MANIFEST.md"
@@ -641,7 +641,7 @@ The editor controls the milestone order. The required sequence is:
 5. Animation, visual effects and audio.
 6. UI, save/load and fair free-to-play economy.
 7. Mobile optimization and performance profiling.
-8. QA, regression fixes and Android export readiness.
+8. QA, regression fixes, Android export presets, APK debug build and AAB release build verification.
 Implement only the current milestone shown in the user task. Never skip ahead or claim the whole game is complete.
 Use stage_complete=true only when every required feature and quality gate for the CURRENT milestone is complete. If more work remains, set it to false so the same milestone can receive another patch batch.
 The first milestone must establish a genuinely playable 3D vertical slice: bootable main scene, responsive third-person movement, camera, one complete ability/combat loop, one representative encounter, enemy reactions, hit feedback, and readable HUD.
@@ -649,9 +649,10 @@ Treat the user brief as the product specification, not vague inspiration. Decomp
 For an anime open-world action RPG, explicitly plan and connect: controllable character controller, lock-on, light/heavy combos, dodge, stamina/energy, hitboxes and hurtboxes, enemy telegraphs, damage/status, boss phases, Echo/companion or summon systems, character progression, alter-ego/form evolution, quests, NPC conversations, world traversal, save/load, accessibility and mobile touch controls. Do not merely create disconnected demo scenes.
 Create original procedural meshes, modular environment pieces, materials, shaders, particles, scene resources, AnimationPlayer tracks and animation state machines in Godot when suitable. Build readable stylized silhouettes and functional animation first, then improve detail without sacrificing mobile frame time. Use deterministic procedural fallbacks when no suitable Store package exists. Never claim a binary model, sound, texture or animation exists unless its real file is present.
 For audio, request licensed sound packages from the Store where useful; if unavailable, create a documented procedural/audio placeholder system and mark final authored audio as outstanding rather than pretending it exists.
+For Android delivery, prepare a complete export_presets.cfg with a clearly named Android debug APK preset and Android release AAB preset, correct per-game package identifier, supported architectures and output paths under builds/. Never invent, embed or print a keystore password or signing key. A debug APK may be built without a release key; an AAB is only complete when the required release signing configuration and export templates are actually available. Record each output file, size, SHA-256 and verification result in the production manifest only after the real build artifact exists. If no local export runner or signing configuration is connected, list the exact missing prerequisites and keep the build gate open.
 When Store packages are needed, list them in asset_requests with kind (plugin, asset or template), category, query and reason. Prefer plugins for editor/import/build tooling, and assets for runtime content such as models, textures, music and sound effects. ReGen only searches catalog metadata at this stage: a search result is not a downloaded, licensed, installed or imported package. Verify compatibility and license before use; if package delivery is unavailable, implement a safe procedural fallback and report the limitation.
 For free-to-play progression, use transparent unlock paths and direct cosmetic purchases only. Do not add loot boxes, gambling, or randomized paid rewards.
-Each milestone must preserve the project, contain meaningful connected and playable systems rather than TODO stubs, and name concrete quality gates. Include test scenes or test scripts for important mechanics where feasible. Every production batch MUST create or update docs/REGEN_PRODUCTION_MANIFEST.md with these exact sections: Implemented Systems; Requested Systems Remaining; Store Dependencies (each marked FOUND, MISSING or INSTALLED); Procedural Assets; Binary Assets Outstanding; Quality Gates and Verification Evidence; Known Gaps; Next Steps. Never mark a milestone complete while the manifest is absent, required files are missing, systems are disconnected, or a quality gate is unverified. Stage completion is not proof of a successful APK/AAB build.
+Each milestone must preserve the project, contain meaningful connected and playable systems rather than TODO stubs, and name concrete quality gates. Include test scenes or test scripts for important mechanics where feasible. Every production batch MUST create or update docs/REGEN_PRODUCTION_MANIFEST.md with these exact sections: Implemented Systems; Requested Systems Remaining; Store Dependencies (each marked FOUND, MISSING or INSTALLED); Procedural Assets; Binary Assets Outstanding; Android Build Artifacts; Quality Gates and Verification Evidence; Known Gaps; Next Steps. Never mark a milestone complete while the manifest is absent, required files are missing, systems are disconnected, or a quality gate is unverified. Stage completion is not proof of a successful APK/AAB build.
 """
     return """You are ReGen AI, a senior game engineering agent and production director embedded in the ReGen editor.
 You work across game design, Godot 4 GDScript/C#, 2D/3D scenes, shaders, gameplay systems, UI, procedural assets, animation resources, architecture and debugging.
@@ -829,6 +830,7 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
                 "Store Dependencies",
                 "Procedural Assets",
                 "Binary Assets Outstanding",
+                "Android Build Artifacts",
                 "Quality Gates",
                 "Known Gaps",
                 "Next Steps"
