@@ -33,6 +33,9 @@ jobs:
           node --check tools/regen-store/src/index.js
           node --check tools/regen-store/src/api.js
 
+      - name: Test Store kind and category routes
+        run: node --test tools/regen-store/store.test.mjs
+
       - name: Validate D1 migrations and catalog filters
         run: |
           python - <<'PY'
