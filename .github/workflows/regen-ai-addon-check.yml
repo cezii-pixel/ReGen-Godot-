@@ -6,6 +6,10 @@ on:
     paths:
       - "tools/regen-mcp/ai-addon/**"
       - ".github/workflows/regen-ai-addon-check.yml"
+  pull_request:
+    paths:
+      - "tools/regen-mcp/ai-addon/**"
+      - ".github/workflows/regen-ai-addon-check.yml"
   workflow_dispatch:
 
 permissions:
@@ -65,6 +69,10 @@ jobs:
           grep -q 'duplicate path' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'elif error_value is String' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'func _validate_current_project' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'MIN_FREE_SPACE_RESERVE' tools/regen-mcp/ai-addon/addons/regen_ai/model_manager.gd
+          grep -q 'DirAccess.get_space_left' tools/regen-mcp/ai-addon/addons/regen_ai/model_manager.gd
+          grep -q 'destination.get_error() != OK' tools/regen-mcp/ai-addon/addons/regen_ai/model_manager.gd
+          grep -q 'installed_size != total' tools/regen-mcp/ai-addon/addons/regen_ai/model_manager.gd
           grep -q 'EditorInterface.play_main_scene()' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'EditorInterface.play_current_scene()' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'EditorInterface.stop_playing_scene()' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
