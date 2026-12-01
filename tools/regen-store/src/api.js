@@ -77,7 +77,12 @@ async function route(request, env) {
     return json(results.map((tag) => ({ ...tag, featured: true })));
   }
   if (apiPath === "/categories" || apiPath === "/categories/") {
-    const { results } = await env.DB.prepare("SELECT DISTINCT category AS slug, category AS display_name FROM assets WHERE status = 'published' AND category != '' ORDER BY category").all();
+    const selectedKind = slug(url.searchParams.get("kind"));
+    const conditions = ["status = 'published'", "category != ''"];
+    if (selectedKind === "plugin") conditions.push("item_kind = 'plugin'");
+    if (selectedKind === "asset") conditions.push("item_kind = 'asset' AND asset_type != 'template'");
+    if (selectedKind === "template") conditions.push("asset_type = 'template'");
+    const { results } = await env.DB.prepare("SELECT category AS slug, category AS display_name, COUNT(*) AS count FROM assets WHERE " + conditions.join(" AND ") + " GROUP BY category ORDER BY category").all();
     return json(results);
   }
   if (apiPath === "/licenses" || apiPath === "/licenses/") {
