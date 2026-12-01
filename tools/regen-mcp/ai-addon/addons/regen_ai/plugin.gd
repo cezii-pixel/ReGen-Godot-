@@ -517,8 +517,8 @@ func _fetch_next_store_request() -> void:
         if store_search_auto:
             if not store_context.is_empty():
                 preview_edit.text += "\n\nSTORE LOOKUP RESULTS\n" + store_context
-            store_results_label.text = "Store lookup finished. Review package names, compatibility and licenses before installing."
-            _set_status("Milestone ready. Store references added to the review.")
+            store_results_label.text = "Store search complete. Results are metadata only; package installation is unavailable until R2 storage is enabled."
+            _set_status("Store metadata added to the next AI context.")
             production_store_pending = false
             _maybe_continue_production()
         else:
