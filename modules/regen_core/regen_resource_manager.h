@@ -38,7 +38,7 @@
 class ReGenResourceManager : public RefCounted {
 	GDCLASS(ReGenResourceManager, RefCounted);
 
-	Mutex mutex;
+	mutable Mutex mutex;
 	HashMap<String, Ref<Resource>> cache;
 
 protected:
