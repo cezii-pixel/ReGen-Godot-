@@ -112,7 +112,12 @@ jobs:
       - name: Locate built editor
         shell: bash
         run: |
-          editor="$(find bin -maxdepth 1 -type f \\( -name 'godot*.linuxbsd.editor*' -o -name 'regen*.linuxbsd.editor*' \\) -print -quit)"
+          editor=""
+          for candidate in bin/godot*.linuxbsd.editor* bin/regen*.linuxbsd.editor*; do
+            [ -f "$candidate" ] || continue
+            editor="$candidate"
+            break
+          done
           if [ -z "$editor" ]; then
             echo "ReGen editor binary was not found in bin/." >&2
             find bin -maxdepth 1 -type f -print || true
