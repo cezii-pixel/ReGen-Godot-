@@ -51,7 +51,7 @@ async function route(request, env) {
   if (url.hostname.startsWith("api.") && path === "/") return json({ name: "ReGen Store API", version: "v1", status: "online", base: "/api/v1/" });
   if (path === "/") {
     const term = (url.searchParams.get("q") || "").trim().slice(0, 100);
-    const kindFilter = ["asset", "plugin"].includes(slug(url.searchParams.get("kind"))) ? slug(url.searchParams.get("kind")) : "";
+    const kindFilter = ["asset", "plugin", "template"].includes(slug(url.searchParams.get("kind"))) ? slug(url.searchParams.get("kind")) : "";
     const categoryFilter = (url.searchParams.get("category") || "").trim().slice(0, 48);
     const rows = term
       ? await env.DB.prepare("SELECT a.*, p.name AS publisher_name, p.slug AS publisher_slug, p.verified AS publisher_verified FROM assets a JOIN publishers p ON p.id = a.publisher_id WHERE a.status = 'published' AND (? = '' OR a.item_kind = ?) AND (? = '' OR lower(a.category) = lower(?)) AND (a.name LIKE ? OR a.description LIKE ?) ORDER BY a.updated_at DESC LIMIT 30").bind(kindFilter, kindFilter, categoryFilter, categoryFilter, "%" + term + "%", "%" + term + "%").all()
