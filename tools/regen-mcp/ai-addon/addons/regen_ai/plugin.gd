@@ -1309,6 +1309,13 @@ func _execute_agent_tool(tool_name: String, arguments: Dictionary) -> Dictionary
                 return {"ok": false, "error": "Resource path is outside the allowed inspection scope."}
             if not ResourceLoader.exists(resource_path):
                 return {"ok": false, "error": "Resource does not exist or is not imported yet."}
+            var resource_file := FileAccess.open(resource_path, FileAccess.READ)
+            if resource_file == null:
+                return {"ok": false, "error": "Resource file cannot be opened for inspection."}
+            var resource_size := resource_file.get_length()
+            resource_file.close()
+            if resource_size > 32 * 1024 * 1024:
+                return {"ok": false, "error": "Resource exceeds the 32 MiB inspection limit. Use a smaller optimized asset."}
             var inspected_resource := ResourceLoader.load(resource_path)
             if inspected_resource == null:
                 return {"ok": false, "error": "Godot could not load this resource."}
