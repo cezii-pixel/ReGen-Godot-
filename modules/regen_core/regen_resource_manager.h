@@ -1,6 +1,7 @@
 /**************************************************************************/
-/*  regen_resource_manager.h                                                */
+/*  regen_resource_manager.h                                              */
 /**************************************************************************/
+
 /*                         This file is part of:                          */
 /*                             GODOT ENGINE                               */
 /*                        https://godotengine.org                         */
