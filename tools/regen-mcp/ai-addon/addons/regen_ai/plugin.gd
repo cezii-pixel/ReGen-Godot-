@@ -162,7 +162,7 @@ func _build_panel() -> Control:
     var endpoint_row := HBoxContainer.new()
     endpoint_edit = LineEdit.new()
     endpoint_edit.placeholder_text = "OpenRouter API base URL or local endpoint"
-    endpoint_edit.text = "https://openrouter.ai/api/v1"
+    endpoint_edit.text = LocalRuntime.SERVER_URL
     endpoint_edit.editable = true
     endpoint_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     endpoint_row.add_child(endpoint_edit)
@@ -171,7 +171,7 @@ func _build_panel() -> Control:
     provider_option = OptionButton.new()
     provider_option.add_item("Local GGUF (offline)")
     provider_option.add_item("OpenRouter (cloud model)")
-    provider_option.select(1)
+    provider_option.select(0)
     provider_option.item_selected.connect(_on_provider_selected)
     provider_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     root.add_child(provider_option)
@@ -179,7 +179,7 @@ func _build_panel() -> Control:
     var credentials := HBoxContainer.new()
     model_edit = LineEdit.new()
     model_edit.placeholder_text = "Model ID"
-    model_edit.text = "anthropic/claude-opus-5.5"
+    model_edit.text = "local-model"
     model_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     credentials.add_child(model_edit)
     root.add_child(credentials)
@@ -346,6 +346,7 @@ func _build_panel() -> Control:
     note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     note.add_theme_color_override("font_color", Color(0.68, 0.72, 0.78))
     root.add_child(note)
+    _on_provider_selected(provider_option.selected)
     return root
 
 func _open_model_picker() -> void:
@@ -455,10 +456,10 @@ func _load_config() -> void:
     var config := ConfigFile.new()
     if config.load(CONFIG_PATH) != OK:
         return
-    var saved_provider := int(config.get_value("provider", "mode", 1))
+    var saved_provider := int(config.get_value("provider", "mode", 0))
     provider_option.select(clampi(saved_provider, 0, 1))
-    endpoint_edit.text = str(config.get_value("provider", "endpoint", "https://openrouter.ai/api/v1"))
-    model_edit.text = str(config.get_value("provider", "model", "anthropic/claude-opus-5.5"))
+    endpoint_edit.text = str(config.get_value("provider", "endpoint", LocalRuntime.SERVER_URL))
+    model_edit.text = str(config.get_value("provider", "model", "local-model"))
     _on_provider_selected(provider_option.selected)
     production_goal = str(config.get_value("production", "goal", ""))
     production_active = bool(config.get_value("production", "active", false))

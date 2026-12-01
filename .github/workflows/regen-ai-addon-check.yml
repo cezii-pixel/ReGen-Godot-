@@ -32,6 +32,10 @@ jobs:
       - name: Verify provider credential handling and agent tool boundaries
         run: |
           grep -q 'api_key_edit.secret = true' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'provider_option.select(0)' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'config.get_value("provider", "mode", 0)' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'config.get_value("provider", "endpoint", LocalRuntime.SERVER_URL)' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'config.get_value("provider", "model", "local-model")' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
 
           test -f tools/regen-mcp/ai-addon/addons/regen_ai/patch_guard.gd
           test -f tools/regen-mcp/ai-addon/addons/regen_ai/ziyu-icon.png
