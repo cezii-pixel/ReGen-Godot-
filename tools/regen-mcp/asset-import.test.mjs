@@ -42,4 +42,3 @@ test("rejects malformed or oversized pinned addon PNG files", () => {
   assert.throws(() => decodePinnedAddonPayload("ziyu-icon.png", new Uint8Array([1, 2, 3, 4])), /PNG signature/);
   assert.throws(() => decodePinnedAddonPayload("ziyu-icon.png", new Uint8Array(256 * 1024 + 1)), /source size/);
 });
-
