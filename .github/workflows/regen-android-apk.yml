@@ -1,31 +1,6 @@
 name: ReGen Android editor APK
 
 on:
-  push:
-    branches: [master]
-    paths:
-      - "SConstruct"
-      - "SCsub"
-      - "core/**"
-      - "editor/**"
-      - "modules/**"
-      - "platform/android/**"
-      - "thirdparty/**"
-      - "version.py"
-      - ".github/workflows/regen-android-apk.yml"
-      - "tools/regen-mcp/ai-addon/**"
-  pull_request:
-    paths:
-      - "SConstruct"
-      - "SCsub"
-      - "core/**"
-      - "editor/**"
-      - "modules/**"
-      - "platform/android/**"
-      - "thirdparty/**"
-      - "version.py"
-      - ".github/workflows/regen-android-apk.yml"
-      - "tools/regen-mcp/ai-addon/**"
   workflow_dispatch:
 
 permissions:

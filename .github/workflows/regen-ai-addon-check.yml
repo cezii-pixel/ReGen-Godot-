@@ -6,10 +6,6 @@ on:
     paths:
       - "tools/regen-mcp/ai-addon/**"
       - ".github/workflows/regen-ai-addon-check.yml"
-  pull_request:
-    paths:
-      - "tools/regen-mcp/ai-addon/**"
-      - ".github/workflows/regen-ai-addon-check.yml"
   workflow_dispatch:
 
 permissions:
