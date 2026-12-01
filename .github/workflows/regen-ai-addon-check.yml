@@ -41,4 +41,5 @@ jobs:
           grep -q 'inspect_node_properties' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'http.timeout = 120.0' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'result == HTTPRequest.RESULT_TIMEOUT' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'health_wait_attempts >= 45' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q '"max_tokens": 64' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
