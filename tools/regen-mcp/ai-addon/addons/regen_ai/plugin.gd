@@ -74,6 +74,7 @@ var busy := false
 var health_http: HTTPRequest
 var health_timer: Timer
 var health_request_busy := false
+var health_wait_attempts := 0
 var local_ready := false
 var provider_test_http: HTTPRequest
 var provider_test_button: Button
@@ -550,6 +551,7 @@ func _start_local_ai() -> void:
     if not _save_config():
         return
     local_ready = false
+    health_wait_attempts = 0
     var result: Dictionary = local_runtime.start()
     if not result.get("ok", false):
         pending_mode_after_local_ready = ""
@@ -585,6 +587,16 @@ func _save_config() -> bool:
 func _check_local_health() -> void:
     if local_ready or health_request_busy or not is_instance_valid(health_http):
         return
+    health_wait_attempts += 1
+    if health_wait_attempts >= 45:
+        if is_instance_valid(health_timer):
+            health_timer.stop()
+        pending_mode_after_local_ready = ""
+        local_ready = false
+        if local_runtime != null and local_runtime.is_running():
+            local_runtime.stop()
+        _set_status("Local model did not become ready within 90 seconds. Check the GGUF model, runtime log and available device memory.")
+        return
     health_request_busy = true
     var error := health_http.request("http://127.0.0.1:8080/health")
     if error != OK:
@@ -595,6 +607,7 @@ func _on_health_completed(result: int, response_code: int, _headers: PackedStrin
     health_request_busy = false
     if result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 300:
         local_ready = true
+        health_wait_attempts = 0
         if is_instance_valid(health_timer):
             health_timer.stop()
         _set_status("Local model ready. Offline inference enabled.")
@@ -605,6 +618,7 @@ func _on_health_completed(result: int, response_code: int, _headers: PackedStrin
     else:
         if local_runtime != null and not local_runtime.is_running():
             local_ready = false
+            health_wait_attempts = 0
             if is_instance_valid(health_timer):
                 health_timer.stop()
             pending_mode_after_local_ready = ""
