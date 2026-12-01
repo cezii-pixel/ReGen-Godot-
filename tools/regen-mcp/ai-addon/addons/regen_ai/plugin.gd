@@ -1190,6 +1190,31 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
             _set_status("Provider response format is not chat-completions compatible.")
         return
     var message: Dictionary = response.choices[0].get("message", {})
+    var tool_calls: Variant = message.get("tool_calls", [])
+    if agent_cloud_mode and tool_calls is Array and not tool_calls.is_empty():
+        agent_messages.append(message.duplicate(true))
+        for tool_call in tool_calls:
+            if not tool_call is Dictionary:
+                continue
+            var function_data: Dictionary = tool_call.get("function", {})
+            var tool_name := str(function_data.get("name", ""))
+            var arguments_value: Variant = JSON.parse_string(str(function_data.get("arguments", "{}")))
+            var tool_result: Dictionary
+            if agent_tool_call_count >= MAX_AGENT_TOOL_CALLS:
+                tool_result = {"ok": false, "error": "Ziyu reached the per-turn read-only tool-call limit. Use the collected information and return final patch JSON."}
+            elif not arguments_value is Dictionary:
+                tool_result = {"ok": false, "error": "Tool arguments must be a JSON object."}
+            else:
+                tool_result = _execute_agent_tool(tool_name, arguments_value)
+            agent_tool_call_count += 1
+            agent_messages.append({
+                "role": "tool",
+                "tool_call_id": str(tool_call.get("id", "")),
+                "content": JSON.stringify(tool_result)
+            })
+        _set_status("Ziyu inspected the project with " + str(agent_tool_call_count) + " read-only tool calls. Preparing the implementation...")
+        _send_agent_request()
+        return
     var content := str(message.get("content", "")).strip_edges()
     var parsed: Variant = JSON.parse_string(content)
     if not parsed is Dictionary:
