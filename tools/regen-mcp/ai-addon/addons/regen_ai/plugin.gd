@@ -644,8 +644,14 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
             pending_files.clear()
             _set_status("Patch exceeds the 16-file limit.")
             return
-    var next_steps: Array = parsed.get("next_steps", [])
-    var asset_requests: Array = parsed.get("asset_requests", [])
+    var next_steps: Array = []
+    var next_steps_value: Variant = parsed.get("next_steps", [])
+    if next_steps_value is Array:
+        next_steps = next_steps_value
+    var asset_requests: Array = []
+    var asset_requests_value: Variant = parsed.get("asset_requests", [])
+    if asset_requests_value is Array:
+        asset_requests = asset_requests_value
     var preview := pending_summary
     if active_mode.begins_with("production_"):
         preview += "\n\nMilestone: " + pending_production_stage
@@ -656,7 +662,10 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
             for request in asset_requests.slice(0, 8):
                 if request is Dictionary:
                     preview += "\n• [" + str(request.get("kind", "asset")) + "] " + str(request.get("category", "General")) + ": " + str(request.get("query", ""))
-        var quality_gates: Array = parsed.get("quality_gates", [])
+        var quality_gates: Array = []
+        var quality_gates_value: Variant = parsed.get("quality_gates", [])
+        if quality_gates_value is Array:
+            quality_gates = quality_gates_value
         if not quality_gates.is_empty():
             preview += "\n\nQuality gates:"
             for gate in quality_gates.slice(0, 8):
