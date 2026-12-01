@@ -46,3 +46,7 @@ jobs:
           grep -q 'var seen_paths: Dictionary = {}' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'duplicate path' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'elif error_value is String' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'func _validate_current_project' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'EditorInterface.play_main_scene()' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'EditorInterface.play_current_scene()' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'EditorInterface.stop_playing_scene()' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
