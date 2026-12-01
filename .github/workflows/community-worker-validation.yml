@@ -2,7 +2,7 @@ name: ReGen Community Worker validation
 
 on:
   push:
-    branches: [feature/community-portal]
+    branches: [feature/community-portal, feature/game-pipeline-v1]
     paths:
       - "infra/workers/community/**"
       - ".github/workflows/community-worker-validation.yml"
