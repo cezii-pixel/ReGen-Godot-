@@ -73,11 +73,13 @@ async function route(request, env) {
     ).bind(...params).all();
     const cards = rows.results.map((row) => `<a class="asset-card" href="/asset/${encodeURIComponent(row.publisher_slug)}/${encodeURIComponent(row.slug)}"><div class="card-top"><span class="asset-kind">${escapeHtml(row.item_kind === "plugin" ? "Plugin" : row.asset_type === "template" ? "Template" : row.category || "Asset")}</span><span class="asset-glyph" aria-hidden="true">✳</span></div><h3>${escapeHtml(row.name)}</h3><p>${escapeHtml(row.description).slice(0, 150)}</p><div class="card-bottom"><span>${escapeHtml(row.publisher_name)} · ${escapeHtml(row.license_type)}</span><span class="card-arrow" aria-hidden="true">↗</span></div></a>`).join("");
     const categoryFilters = ["3D", "2D", "Animation", "Audio", "Characters", "Environments", "Materials", "Shaders", "VFX", "UI", "AI", "Tools", "Gameplay", "Physics", "Networking", "Terrain", "Vegetation", "Fonts", "Editor Tools", "Importers", "Navigation", "Multiplayer", "Procedural Generation", "Particles", "Lighting", "World Building"];
+    const categoryQuery = categoryFilter ? "&category=" + encodeURIComponent(categoryFilter) : "";
+    const allListingsHref = categoryFilter ? "/?category=" + encodeURIComponent(categoryFilter) : "/";
     const kindLinks = [
-      ["All listings", "/", !selectedKind && !categoryFilter],
-      ["Plugins", "/?kind=plugin", selectedKind === "plugin"],
-      ["Assets", "/?kind=asset", selectedKind === "asset"],
-      ["Project templates", "/?kind=template", selectedKind === "template"],
+      ["All listings", allListingsHref, !selectedKind],
+      ["Plugins", "/?kind=plugin" + categoryQuery, selectedKind === "plugin"],
+      ["Assets", "/?kind=asset" + categoryQuery, selectedKind === "asset"],
+      ["Project templates", "/?kind=template" + categoryQuery, selectedKind === "template"],
     ];
     const categoryLinks = categoryFilters.map((category) => [category, "/?category=" + encodeURIComponent(category) + (selectedKind ? "&kind=" + encodeURIComponent(selectedKind) : ""), categoryFilter.toLowerCase() === category.toLowerCase()]);
     const renderLinks = (links) => links.map(([label, href, active]) => '<a class="filter-link' + (active ? ' active' : '') + '" href="' + escapeHtml(href) + '">' + escapeHtml(label) + '</a>').join("");
