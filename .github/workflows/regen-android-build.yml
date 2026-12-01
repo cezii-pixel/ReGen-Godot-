@@ -14,6 +14,7 @@ on:
       - "version.py"
       - "misc/logo/**"
       - ".github/workflows/regen-android-build.yml"
+      - "tools/regen-mcp/ai-addon/**"
   pull_request:
     paths:
       - "SConstruct"
