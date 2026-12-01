@@ -21,6 +21,7 @@ Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent.
 - `regen_device_search`: search project text and return file paths, line numbers and short excerpts.
 - `regen_device_read`: read UTF-8 text files up to 1 MiB.
 - `regen_device_write`: queue a text-file write up to 512 KiB.
+- `regen_device_apply_patch`: apply a reviewed transaction of up to 40 create/update operations across scripts, scenes, resources and configuration. Existing files are backed up; stale edits, duplicate paths, symlinks and internal directories are rejected.
 - `regen_device_create_game_project`: generate a 2D or 3D starter project with a runnable scene, controller, README, and bundled ReGen AI editor dock.
 - `regen_device_install_ai_addon`: install or update the ReGen AI dock in an existing project after local confirmation.
 - `regen_device_create_project_files`: create a reviewed batch of up to 40 new Godot project files (scenes, scripts, resources, and config), without overwriting existing files.
@@ -47,7 +48,7 @@ sh "$HOME/regen-install.sh"
 REGEN_WORKSPACE_ROOT="$HOME/ReGenProjects/MyGame" REGEN_DEVICE_LABEL="Android Termux" node "$HOME/.local/share/regen-agent/agent.mjs"
 ```
 
-Replace the example project folder with the actual folder you want ReGen MCP to access. If `curl` is not installed, install it with `pkg install curl`. The agent prints a one-time 24-character pairing code. Keep Termux running and enter that code with the `regen_pair_device` MCP tool in the same ChatGPT MCP session. After pairing, use workspace/list/inspect/search/read/write tools to understand an existing project; `regen_device_create_project_files` for reviewed scaffolding; `regen_device_asset_import` for approved model, animation, texture and audio imports; `regen_device_test_project` for validation and smoke testing; `regen_device_build` for guarded desktop or Android builds; and `regen_device_blender_task` for Blender scene setup, model import, turntable animation, preview rendering and GLB export.
+Replace the example project folder with the actual folder you want ReGen MCP to access. If `curl` is not installed, install it with `pkg install curl`. The agent prints a one-time 24-character pairing code. Keep Termux running and enter that code with the `regen_pair_device` MCP tool in the same ChatGPT MCP session. After pairing, use workspace/list/inspect/search/read tools to understand an existing project; `regen_device_write` for one file or `regen_device_apply_patch` for a reviewed multi-file update/create transaction; `regen_device_create_project_files` for initial scaffolding; `regen_device_asset_import` for approved model, animation, texture and audio imports; `regen_device_test_project` for validation and smoke testing; `regen_device_build` for guarded desktop or Android builds; and `regen_device_blender_task` for Blender scene setup, model import, turntable animation, preview rendering and GLB export.
 
 The agent polls the relay over outbound HTTPS, so the device does not need a public IP address, inbound port forwarding, or a domain of its own. After registration, the relay returns a pending state to valid device credentials until the MCP client redeems the one-time code; the agent remains running and prints a waiting message instead of treating this expected state as an authentication failure. It stores its local device credential in `~/.regen-agent/device.json` with restrictive file permissions. Keep that file private. If pairing has been revoked or the one-time code expired, remove that file and restart the agent to create a new pairing.
 
@@ -87,6 +88,10 @@ Set `REGEN_GITHUB_REPO` to `owner/repository` and set `REGEN_GITHUB_TOKEN` only 
 ## Starter game project
 
 `regen_device_create_game_project` creates a minimal Godot 4 starter in the paired workspace: `project.godot`, a 2D or 3D main scene, a GDScript controller, a README, and the ReGen AI editor addon (enabled by default). The 2D starter draws a bounded player marker controlled by the built-in arrow-key actions. The 3D starter creates a collision-backed floor, a capsule player using `CharacterBody3D`, a follow camera with mouse orbit, basic lighting, WASD/arrow movement, and jump input. Android/iOS targets also receive an on-screen D-pad and jump button; drag the right side of the 3D view to orbit the camera. On desktop, right-click to capture the mouse for camera orbit and press Esc to release it. Choose an empty workspace folder because the operation refuses to overwrite any existing file. After local confirmation, run `regen_device_engine_task` with `operation=validate` and `operation=smoke_test`.
+
+## Reviewed project patches
+
+`regen_device_apply_patch` accepts 1 to 40 create/update operations, with a 500 KiB per-file limit and a 1 MiB transaction limit. The local terminal prints the operation, file path, old and new SHA-256 values, and exact byte count before requiring `PATCH`. Updated files are copied to `.regen-agent/backups/patch-*/`; the transaction refuses to overwrite a file that changed after preview and restores already-applied files if a later write fails. The patch writer rejects traversal paths, symlinks, duplicate paths, and ReGen/Git/Godot internal directories. Run `regen_device_test_project` after an approved patch to validate the project.
 
 ## Project scaffolding
 
