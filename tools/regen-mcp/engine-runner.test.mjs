@@ -19,6 +19,19 @@ test("restricts exports to builds and uses an explicit preset", () => {
   assert.throws(() => buildGodotArgs({ operation: "export_release", projectRoot: root, preset: "Android", output: "game.apk" }), /builds/);
 });
 
+test("supports explicit Android APK and AAB release exports", () => {
+  const apk = buildGodotArgs({ operation: "export_apk", projectRoot: root, preset: "Android", output: "builds/game-release.apk" });
+  const aab = buildGodotArgs({ operation: "export_aab", projectRoot: root, preset: "Android", output: "builds/game-release.aab" });
+  assert.equal(apk.args[3], "--export-release");
+  assert.equal(apk.args[4], "Android");
+  assert.equal(apk.outputPath, "/workspace/game/builds/game-release.apk");
+  assert.equal(aab.args[3], "--export-release");
+  assert.equal(aab.args[4], "Android");
+  assert.equal(aab.outputPath, "/workspace/game/builds/game-release.aab");
+  assert.throws(() => buildGodotArgs({ operation: "export_apk", projectRoot: root, preset: "Android", output: "builds/game.aab" }), /must end in .apk/);
+  assert.throws(() => buildGodotArgs({ operation: "export_aab", projectRoot: root, preset: "Android", output: "builds/game.apk" }), /must end in .aab/);
+});
+
 test("rejects arbitrary operations and malformed paths", () => {
   assert.throws(() => buildGodotArgs({ operation: "shell", projectRoot: root }), /Unsupported/);
   assert.throws(() => buildGodotArgs({ operation: "export_debug", projectRoot: root, preset: "Android", output: "builds/../escape.apk" }), /safe relative path/);
