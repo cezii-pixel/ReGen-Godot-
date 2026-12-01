@@ -149,7 +149,7 @@ test("Ziyu addon installation queues the current pinned revision", async () => {
   assert.equal(response.data.result.isError, undefined);
   const command = calls.find(item => item.route === "/enqueue")?.body.command;
   assert.equal(command?.type, "install_ai_addon");
-  assert.equal(command?.revision, "fbc06e692b80d6f9ee977692d543abc7337e3a5f");
+  assert.equal(command?.revision, "8703cb7eb483b89b3bcd11c6cffed0af356751e5");
   assert.match(response.data.result.content[0].text, /Ziyu bottom panel/);
 });
 

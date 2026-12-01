@@ -77,7 +77,11 @@ test("starter includes the ReGen AI editor agent with local credentials and revi
   assert.match(plugin, /_confirm_apply/);
   assert.match(plugin, /\.regen-ai-backups/);
   assert.match(plugin, /MAX_PATCH_FILES := 16/);
-  assert.match(plugin, /OpenAI-compatible endpoint/);
+  assert.match(plugin, /Local or OpenAI-compatible HTTPS endpoint/);
+  assert.match(plugin, /http:\/\/127\.0\.0\.1:8080\/v1\/chat\/completions/);
+  assert.match(plugin, /model_edit\.text = "local-model"/);
+  assert.match(plugin, /Optional API key \(kept in memory only\)/);
+  assert.doesNotMatch(plugin, /config\.set_value\("provider", "api_key"/);
 });
 
 test("starter rejects invalid titles, perspective, and platform", () => {
