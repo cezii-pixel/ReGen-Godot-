@@ -543,7 +543,6 @@ func _on_provider_test_completed(result: int, response_code: int, _headers: Pack
     if completion.is_empty():
         _set_status("The model request completed, but the provider returned an empty response.")
         return
-    local_ready = true
     _set_status("Cloud inference verified: " + model_edit.text.strip_edges() + " (" + completion.substr(0, 32).c_escape() + ").")
 
 
