@@ -4,6 +4,7 @@
 The Windows resource compiler rejects the prior PNG-backed icon on some SDK
 versions (RC2176). This writes standard BITMAPINFOHEADER frames instead.
 """
+
 from __future__ import annotations
 
 import struct
@@ -38,12 +39,12 @@ def make_dib_frame(source: Image.Image, size: int) -> bytes:
 
     header = struct.pack(
         "<IIIHHIIIIII",
-        40,                 # BITMAPINFOHEADER size
+        40,  # BITMAPINFOHEADER size
         size,
-        size * 2,           # XOR bitmap + AND mask
+        size * 2,  # XOR bitmap + AND mask
         1,
         32,
-        0,                  # BI_RGB
+        0,  # BI_RGB
         len(xor_bitmap),
         0,
         0,
@@ -89,9 +90,7 @@ def main() -> None:
     # Validate every image entry points to a modern 40-byte DIB header.
     for index, size in enumerate(SIZES):
         entry_offset = 6 + index * 16
-        _, _, _, _, planes, bit_count, byte_count, image_offset = struct.unpack_from(
-            "<BBBBHHII", icon, entry_offset
-        )
+        _, _, _, _, planes, bit_count, byte_count, image_offset = struct.unpack_from("<BBBBHHII", icon, entry_offset)
         dib_size, dib_width, dib_height = struct.unpack_from("<III", icon, image_offset)
         if (dib_size, dib_width, dib_height, planes, bit_count) != (40, size, size * 2, 1, 32):
             raise SystemExit(f"Generated ICO frame validation failed for {size}px.")
