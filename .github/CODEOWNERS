@@ -527,6 +527,7 @@
 # ReGen project tooling
 /tools/regen-local-bridge/ @cezii-pixel
 /tools/regen-mcp/ @godotengine/buildsystem @cezii-pixel
+/tools/regen-mcp/ai-addon/tests/ @godotengine/tests @cezii-pixel
 /docs/REGEN_CONTRIBUTING.md @cezii-pixel
 
 # ReGen-owned integrations and service infrastructure.
