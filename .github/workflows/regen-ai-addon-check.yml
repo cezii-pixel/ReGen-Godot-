@@ -40,6 +40,9 @@ jobs:
           grep -q 'inspect_node_properties' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'list_project_assets' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'inspect_resource' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'validate_project_resources' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'inspect_runtime_environment' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'func _run_agent_project_validation' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q '32 MiB inspection limit' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'http.timeout = 120.0' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'result == HTTPRequest.RESULT_TIMEOUT' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
