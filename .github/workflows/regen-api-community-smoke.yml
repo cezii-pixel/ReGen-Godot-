@@ -1,0 +1,56 @@
+name: ReGen API and Community Smoke
+on:
+  push:
+    branches: [feature/game-pipeline-v1]
+    paths:
+      - "infra/workers/api/**"
+      - "infra/workers/community/**"
+      - "tools/regen-store/migrations/**"
+      - ".github/workflows/regen-api-community-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker JavaScript syntax
+        run: |
+          node --check infra/workers/api/worker.js
+          node --check infra/workers/community/worker.js
+      - name: Check Cloudflare configuration and public API contracts
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+          const api = await readFile("infra/workers/api/worker.js", "utf8");
+          const community = await readFile("infra/workers/community/worker.js", "utf8");
+          const apiConfig = await readFile("infra/workers/api/wrangler.toml", "utf8");
+          const communityConfig = await readFile("infra/workers/community/wrangler.toml", "utf8");
+          for (const marker of ["/v1/keys", "/v1/chat/completions", "/v1/models", "/mcp", "regen_store_search", "ziyu_chat"]) {
+            if (!api.includes(marker)) throw new Error("Missing public API feature: " + marker);
+          }
+          for (const marker of ["/api/topics", "/api/posts", "/ziyu/chat", "community_posts", "ZIYU_RATE_LIMIT"]) {
+            if (!community.includes(marker)) throw new Error("Missing Community feature: " + marker);
+          }
+          for (const [name, config] of [["API", apiConfig], ["Community", communityConfig]]) {
+            for (const marker of ["database_id = \"f8dc3cdd-18ea-4a80-881e-7337ef4a7339\"", 'binding = "AI"', 'binding = "DB"']) {
+              if (!config.includes(marker)) throw new Error(name + " Worker config missing " + marker);
+            }
+          }
+          console.log("API, MCP, Community and Cloudflare bindings are present.");
+          NODE
+  public-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test public API, key issuance, MCP, and Community
+        run: node .github/scripts/regen-api-community-smoke.mjs
