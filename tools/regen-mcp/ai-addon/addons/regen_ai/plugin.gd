@@ -768,7 +768,14 @@ func _collect_project_context() -> String:
     if files.has(manifest_path):
         files.erase(manifest_path)
         files.push_front(manifest_path)
-    var output := "PROJECT FILES:\n" + "\n".join(files) + "\n\nSELECTED SOURCE:\n"
+    var file_index := "PROJECT FILES:\n"
+    for path in files:
+        var line := path + "\n"
+        if file_index.to_utf8_buffer().size() + line.to_utf8_buffer().size() > 1800:
+            file_index += "[additional project paths omitted]\n"
+            break
+        file_index += line
+    var output := file_index + "\nSELECTED SOURCE:\n"
     var used := output.to_utf8_buffer().size()
     var included := 0
     for path in files:
