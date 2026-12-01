@@ -41,6 +41,8 @@ jobs:
           grep -q 'http.timeout = 120.0' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'result == HTTPRequest.RESULT_TIMEOUT' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'health_wait_attempts >= 45' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'Cezii-pixel, also known as HighTry' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'result-first structure' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q '"max_tokens": 64' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q '".godot"]' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'var seen_paths: Dictionary = {}' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
