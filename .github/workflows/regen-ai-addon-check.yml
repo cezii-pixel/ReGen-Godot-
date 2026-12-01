@@ -36,6 +36,10 @@ jobs:
       - name: Test GGUF installer integrity and rollback
         run: |
           "$RUNNER_TEMP/godot/Godot_v4.5.1-stable_linux.x86_64" --headless --path tools/regen-mcp/ai-addon --script res://tests/model_manager_test.gd
+      - name: Test GGUF installation integrity, checksum and rollback
+        run: |
+          "$RUNNER_TEMP/godot/Godot_v4.5.1-stable_linux.x86_64" --headless --path tools/regen-mcp/ai-addon --script res://tests/model_manager_test.gd
+
       - name: Verify provider credential handling and agent tool boundaries
         run: |
           grep -q 'api_key_edit.secret = true' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
@@ -76,6 +80,9 @@ jobs:
           grep -q 'DirAccess.get_space_left' tools/regen-mcp/ai-addon/addons/regen_ai/model_manager.gd
           grep -q 'destination.get_error() != OK' tools/regen-mcp/ai-addon/addons/regen_ai/model_manager.gd
           grep -q 'installed_size != total' tools/regen-mcp/ai-addon/addons/regen_ai/model_manager.gd
+          grep -q 'var installed_hasher := HashingContext.new()' tools/regen-mcp/ai-addon/addons/regen_ai/model_manager.gd
+          grep -q 'installed_digest != digest' tools/regen-mcp/ai-addon/addons/regen_ai/model_manager.gd
+          grep -q 'Installed model checksum does not match the source checksum' tools/regen-mcp/ai-addon/tests/model_manager_test.gd
           grep -q 'EditorInterface.play_main_scene()' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'EditorInterface.play_current_scene()' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'EditorInterface.stop_playing_scene()' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd

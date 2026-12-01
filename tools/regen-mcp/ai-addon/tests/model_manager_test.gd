@@ -25,7 +25,22 @@ func _initialize() -> void:
 	if installed_file == null or installed_file.get_length() != MODEL_BYTES:
 		_fail("Installed GGUF destination has an unexpected size.")
 		return
+	var installed_hasher := HashingContext.new()
+	if installed_hasher.start(HashingContext.HASH_SHA256) != OK:
+		installed_file.close()
+		_fail("Could not initialize test readback checksum.")
+		return
+	while installed_file.get_position() < installed_file.get_length():
+		var installed_chunk := installed_file.get_buffer(64 * 1024)
+		if installed_chunk.is_empty():
+			installed_file.close()
+			_fail("Installed model readback stopped early.")
+			return
+		installed_hasher.update(installed_chunk)
 	installed_file.close()
+	if installed_hasher.finish().hex_encode().to_lower() != str(installed.get("sha256", "")):
+		_fail("Installed model checksum does not match the source checksum.")
+		return
 
 	var preserved_destination := TEST_DIR.path_join("preserved.gguf")
 	var old_file := FileAccess.open(preserved_destination, FileAccess.WRITE)

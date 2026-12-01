@@ -110,6 +110,27 @@ func _install_file(source_path: String, expected_sha256: String = "", destinatio
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary_path))
 		return {"ok": false, "error": "GGUF copy size does not match the source. The incomplete file was discarded."}
 	var digest := hasher.finish().hex_encode().to_lower()
+	var installed_hasher := HashingContext.new()
+	var installed_hash_error := installed_hasher.start(HashingContext.HASH_SHA256)
+	if installed_hash_error != OK:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary_path))
+		return {"ok": false, "error": "Could not initialize copied-model checksum verification."}
+	var verify_copy := FileAccess.open(temporary_path, FileAccess.READ)
+	if verify_copy == null:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary_path))
+		return {"ok": false, "error": "Could not reopen the copied GGUF for integrity verification."}
+	while verify_copy.get_position() < installed_size:
+		var verify_chunk := verify_copy.get_buffer(mini(CHUNK_BYTES, installed_size - verify_copy.get_position()))
+		if verify_chunk.is_empty():
+			verify_copy.close()
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary_path))
+			return {"ok": false, "error": "Copied GGUF readback stopped before completion. The incomplete model was discarded."}
+		installed_hasher.update(verify_chunk)
+	verify_copy.close()
+	var installed_digest := installed_hasher.finish().hex_encode().to_lower()
+	if installed_digest != digest:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary_path))
+		return {"ok": false, "error": "Copied GGUF checksum does not match the source. The incomplete model was discarded."}
 	if not expected_sha256.is_empty() and digest != expected_sha256.to_lower():
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary_path))
 		return {"ok": false, "error": "Model checksum mismatch. The incomplete model was discarded."}
