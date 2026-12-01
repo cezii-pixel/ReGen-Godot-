@@ -17,6 +17,8 @@ Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent.
 - `regen_pair_device`: pair the current MCP session with a local agent.
 - `regen_device_workspace`: inspect the paired project root.
 - `regen_device_list`: list a directory in the project.
+- `regen_device_project_inspect`: inspect project name, main scene, renderer, autoloads, input actions, file counts and extension inventory.
+- `regen_device_search`: search project text and return file paths, line numbers and short excerpts.
 - `regen_device_read`: read UTF-8 text files up to 1 MiB.
 - `regen_device_write`: queue a text-file write up to 512 KiB.
 - `regen_device_create_game_project`: generate a 2D or 3D starter project with a runnable scene, controller, README, and bundled ReGen AI editor dock.
@@ -143,5 +145,7 @@ Do not expose a local bridge port to the public internet. Do not run the agent w
 - Worker configuration: `wrangler.toml`
 - Local relay tests: `test/relay-do.test.mjs`
 - CI smoke test: `.github/workflows/regen-mcp-smoke.yml`
+
+The paired agent also provides read-only project inspection and source search. Search skips hidden/cache/build directories, binary files, and text files larger than 256 KiB; it returns at most 50 matching lines. Project inspection reads `project.godot` metadata and a bounded file inventory. Both operations stay inside the configured workspace and reject symlink/path traversal.
 
 The relay uses a SQLite-backed Durable Object migration named `v1`. The GitHub relay test workflow validates syntax, one-time pairing, device authentication, path restrictions, queue delivery, and MCP session isolation. The live smoke workflow also exercises a complete synthetic pairing and job roundtrip. A passing unit test alone does not prove the live Worker deployment is correct; the live smoke test must pass.
