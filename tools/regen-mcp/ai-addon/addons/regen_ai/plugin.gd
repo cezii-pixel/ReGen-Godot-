@@ -3,6 +3,7 @@ extends EditorPlugin
 
 const LocalRuntime = preload("res://addons/regen_ai/local_runtime.gd")
 const ModelManager = preload("res://addons/regen_ai/model_manager.gd")
+const AI_NAME := "Ziyu"
 
 const CONFIG_PATH := "user://regen_ai.cfg"
 const STORE_SEARCH_URL := "https://store.regen-engine.workers.dev/api/v1/search/query"
@@ -78,7 +79,7 @@ func _enter_tree() -> void:
     model_manager.install_completed.connect(_on_model_install_completed)
     model_manager.install_progress.connect(_on_model_install_progress)
     panel_root = _build_panel()
-    add_control_to_bottom_panel(panel_root, "ReGen AI")
+    add_control_to_bottom_panel(panel_root, AI_NAME)
     http = HTTPRequest.new()
     http.timeout = 180.0
     add_child(http)
@@ -123,7 +124,7 @@ func _build_panel() -> Control:
     root.add_theme_constant_override("separation", 8)
 
     var heading := Label.new()
-    heading.text = "ReGen AI  /  Project Agent"
+    heading.text = AI_NAME + "  /  ReGen AI Project Agent"
     heading.add_theme_font_size_override("font_size", 18)
     root.add_child(heading)
 
@@ -224,7 +225,7 @@ func _build_panel() -> Control:
     transcript.scroll_following = true
     transcript.size_flags_vertical = Control.SIZE_EXPAND_FILL
     transcript.custom_minimum_size.y = 110
-    transcript.text = "[b]ReGen AI[/b]\nDescribe a feature, system, level, character, animation or bug. The agent reads relevant project files and proposes a reviewed patch."
+    transcript.text = "[b]Ziyu[/b]\nI am Ziyu, the ReGen game-production AI. Describe a feature, system, level, character, animation or bug. I inspect relevant project files and prepare a reviewed patch."
     root.add_child(transcript)
 
     prompt_edit = TextEdit.new()
@@ -741,7 +742,7 @@ Android export requires a valid Android preset, export templates and a unique pa
 Every production batch must update docs/REGEN_PRODUCTION_MANIFEST.md with these headings: Implemented Systems; Requested Systems Remaining; Store Dependencies; Procedural Assets; Binary Assets Outstanding; Android Build Artifacts; Quality Gates; Known Gaps; Next Steps. Mark Store dependencies FOUND, MISSING or INSTALLED. A search result is never an installation.
 Set stage_complete=true only when the current milestone's files exist and all its gates pass. Include explicit quality_gates. Do not claim a build, playtest, performance result or binary asset that was not actually verified.
 """
-    return """You are ReGen AI, a senior Godot game engineer and production agent.
+    return """You are Ziyu, the ReGen AI game-production agent: a senior Godot game engineer and production orchestrator.
 Inspect the bounded project snapshot and preserve existing conventions. Work in small, connected, testable batches.
 Generate real GDScript/C#, .tscn/.tres resources, shaders, procedural 3D geometry, AnimationPlayer/AnimationTree data, particles and code-driven audio where feasible. Never describe a placeholder as finished or claim binary art/audio files that do not exist.
 When building a complete game, start with a playable vertical slice, then follow the eight production milestones. Keep systems connected, mobile-aware and testable.
@@ -1019,7 +1020,7 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
     if not next_steps.is_empty():
         preview += "\n\nNext steps:\n• " + "\n• ".join(PackedStringArray(next_steps).slice(0, 6))
     preview_edit.text = preview
-    transcript.append_text("\n\n[b]ReGen AI[/b]\n" + pending_summary.c_escape())
+    transcript.append_text("\n\n[b]Ziyu[/b]\n" + pending_summary.c_escape())
     apply_button.disabled = pending_files.is_empty()
     _set_status("Plan ready." if pending_files.is_empty() else "Milestone ready for review.")
     _update_production_controls()
