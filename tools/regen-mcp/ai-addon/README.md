@@ -13,7 +13,9 @@ Ziyu is the Godot editor-side game-production agent. It is separate from the Ziy
 - Requests send the user's task and a bounded project snapshot to the selected provider. Do not use cloud mode for projects whose source must remain local.
 - Provider usage may incur charges. Check the selected model's current pricing and usage limits before sending large production prompts.
 
-### Local GGUF
+#The **Test cloud inference** action sends a tiny completion request using the selected model. It verifies actual inference, not just API-key presence. Provider usage may incur a small charge. The API key remains in memory and is not saved.
+
+## Local GGUF
 
 - Select **Local GGUF (offline)**.
 - Install a compatible GGUF model and the bundled llama-server runtime for the current platform.
@@ -21,7 +23,7 @@ Ziyu is the Godot editor-side game-production agent. It is separate from the Ziy
 
 ## Agent behavior
 
-Ziyu builds a bounded context snapshot, asks the selected model for a structured patch, validates allowed project paths and file sizes, previews changes, and keeps backups before applying them. Production autopilot is checkpointed and has a per-session batch limit.
+Ziyu builds a bounded context snapshot, asks the selected model for a structured patch, validates allowed project paths and file sizes, previews changes, and keeps backups before applying them. In OpenRouter mode, the model can also call up to eight read-only project tools per request: list project files, read a selected text file, search project text, inspect the active scene tree, and inspect project settings. Tool results are returned to the model before it prepares the patch. File writes still use the reviewed patch transaction; tool calls cannot write files, run shell commands, or launch processes. Production autopilot is checkpointed and has a per-session batch limit.
 
 Ziyu is not an unrestricted shell agent. It does not execute arbitrary commands, run arbitrary downloaded binaries, or write outside the Godot project. Generated resources are checked by Godot's resource loader; this is not a substitute for launching and playtesting the game on target devices.
 
