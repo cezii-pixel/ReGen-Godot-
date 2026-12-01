@@ -7,7 +7,7 @@
 <h2 align="center">ReGen Engine</h2>
 <p align="center">An open-source, cross-platform 2D and 3D engine built on a customized Godot foundation.</p>
 
-ReGen is a customized downstream engine based on the [Godot Engine](https://github.com/godotengine/godot) source code. It retains the upstream engine's proven editor, scene system, rendering infrastructure, import pipeline, and platform support while ReGen-specific branding and engine improvements are developed on top.
+ReGen Engine is a game development environment. Its official portal is [engine.regen-engine.workers.dev](https://engine.regen-engine.workers.dev). It is a customized downstream engine based on the [Godot Engine](https://github.com/godotengine/godot) source code. It retains the upstream engine's proven editor, scene system, rendering infrastructure, import pipeline, and platform support while ReGen-specific branding and engine improvements are developed on top.
 
 ## Project direction
 

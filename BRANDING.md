@@ -2,6 +2,8 @@
 
 ## Identity
 - Product name: ReGen Engine
+- Official portal: `https://engine.regen-engine.workers.dev`
+- Official Store API: `https://store.regen-engine.workers.dev/api/v1`
 - Build short name: `regen`
 - Version line: 4.8.0-dev (Godot 4.8 development base)
 - Mark: `misc/logo/regen-mark.svg` (user-supplied bird artwork, converted to a scalable monochrome SVG silhouette)
@@ -29,6 +31,9 @@ This repository is a downstream fork of Godot Engine. Keep upstream copyright he
 - [x] Replace the shared engine logo artwork with the supplied bird mark.
 - [ ] Verify startup splash and editor welcome screens in a built editor.
 - [x] Update Android editor launcher icon and app label.
+- [x] Add a ReGen-specific graphite/mint editor theme preset and apply it by default.
+- [x] Replace Godot funding/community destinations in ReGen UI with ReGen portal and repository links.
+- [x] Prevent active Android builds from being cancelled by a newer commit on the same branch.
 - [ ] Update Android export-template branding and verify exported sample games.
 - [ ] Build and visually verify editor on desktop and Android.
 

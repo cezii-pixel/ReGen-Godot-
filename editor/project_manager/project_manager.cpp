@@ -303,7 +303,7 @@ void ProjectManager::_update_theme(bool p_skip_creation) {
 			erase_btn->set_button_icon(get_editor_theme_icon("Remove"));
 			erase_missing_btn->set_button_icon(get_editor_theme_icon("Clear"));
 			create_tag_btn->set_button_icon(get_editor_theme_icon("Add"));
-			donate_btn->set_button_icon(get_editor_theme_icon("Heart"));
+			donate_btn->set_button_icon(get_editor_theme_icon("ExternalLink"));
 
 			tag_error->add_theme_color_override(SceneStringName(font_color), get_theme_color("error_color", EditorStringName(Editor)));
 			tag_edit_error->add_theme_color_override(SceneStringName(font_color), get_theme_color("error_color", EditorStringName(Editor)));
@@ -1447,7 +1447,7 @@ void ProjectManager::_titlebar_resized() {
 }
 
 void ProjectManager::_open_donate_page() {
-	OS::get_singleton()->shell_open("https://fund.godotengine.org/?ref=project_manager");
+	OS::get_singleton()->shell_open("https://engine.regen-engine.workers.dev");
 }
 
 // Object methods.
@@ -1661,9 +1661,11 @@ ProjectManager::ProjectManager() {
 			welcome_card->set_name("ReGenWelcomeCard");
 			Ref<StyleBoxFlat> welcome_style;
 			welcome_style.instantiate();
-			welcome_style->set_bg_color(Color(0.055, 0.067, 0.086));
-			welcome_style->set_corner_radius_all(12 * EDSCALE);
-			welcome_style->set_content_margin_all(18 * EDSCALE);
+			welcome_style->set_bg_color(Color::hex(0x11171AFF));
+			welcome_style->set_corner_radius_all(8 * EDSCALE);
+			welcome_style->set_border_width(SIDE_LEFT, 3 * EDSCALE);
+			welcome_style->set_border_color(theme->get_color("accent_color", EditorStringName(Editor)));
+			welcome_style->set_content_margin_all(22 * EDSCALE);
 			welcome_card->add_theme_style_override("panel", welcome_style);
 			local_projects_vb->add_child(welcome_card);
 
@@ -1684,7 +1686,7 @@ ProjectManager::ProjectManager() {
 			welcome_title->add_theme_font_size_override(SNAME("font_size"), 22 * EDSCALE);
 			welcome_header->add_child(welcome_title);
 
-			Label *welcome_subtitle = memnew(Label(TTRC("A focused workspace for building 2D and 3D experiences.")));
+			Label *welcome_subtitle = memnew(Label(TTRC("Your 2D and 3D projects, assets, and tools in one workspace.")));
 			welcome_subtitle->add_theme_color_override(SceneStringName(font_color), theme->get_color(SNAME("font_disabled_color"), EditorStringName(Editor)));
 			welcome_header->add_child(welcome_subtitle);
 		}
@@ -1893,7 +1895,8 @@ ProjectManager::ProjectManager() {
 			sidebar_buttons_containter->add_child(erase_missing_btn);
 
 			donate_btn = memnew(Button);
-			donate_btn->set_text(TTRC("Donate"));
+			donate_btn->set_text(TTRC("ReGen Website"));
+			donate_btn->set_tooltip_text(TTRC("Open the official ReGen portal."));
 			donate_btn->connect(SceneStringName(pressed), callable_mp(this, &ProjectManager::_open_donate_page));
 			project_list_sidebar->add_child(donate_btn);
 		}
