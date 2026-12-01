@@ -1,50 +1,60 @@
 # ReGen Community
 
-The official ReGen creator community, served by the existing Cloudflare Worker.
+Official creator network for ReGen Engine.
 
-## Production service
+## Production
 
-- Worker name: `unity`
-- Public URL: `https://unity.regen-engine.workers.dev`
-- D1 database: `regen-store` (`f8dc3cdd-18ea-4a80-881e-7337ef4a7339`)
-- Bindings: `DB` (D1), `AI` (Workers AI), `ZIYU_RATE_LIMIT` (20 requests per minute per IP)
-- Ziyu model: `@cf/openai/gpt-oss-120b`. Community, API web chat, developer API, and API MCP use the same full Ziyu system prompt.
+- Worker: `unity`
+- URL: `https://unity.regen-engine.workers.dev`
+- D1: existing `regen-store` database
+- Bindings: `DB`, `AI`, `ZIYU_RATE_LIMIT`, and (when configured) `BROWSER`
+- Ziyu model: `@cf/openai/gpt-oss-120b`
 
-This Worker intentionally reuses the existing `community_topics` and `community_posts` tables. The migration in `schema.sql` adds comments, likes, and reports without replacing the existing topic list or deleting published community content.
+The Community Worker reuses `community_topics` and `community_posts`. The social schema is additive and retains the original six topics and existing welcome post.
 
-## Community features
+## Member features
 
-- Browse six seeded community spaces: Announcements, Game Showcase, Help & Support, Tutorials, Assets & Plugins, and Ideas & Feedback.
-- Search discussions in the loaded feed and open a discussion detail view.
-- Publish text discussions with a display name, title, and body. Posting is limited to three new posts per IP per UTC day.
-- Read and publish replies. Reply posting is limited to 20 per IP per UTC day.
-- Toggle a like on each discussion.
-- Report a discussion for moderator review.
-- Use Ziyu for game-system planning, software architecture, coding, debugging, ReGen API help, and learning. The assistant uses the same Workers AI model and full system prompt as the ReGen API site, developer API, and API MCP; it does not have access to a visitor's local files or paired editor unless that visitor separately connects the Engine MCP and pairs a local agent.
+- Register and sign in using a username and password.
+- PBKDF2-SHA-256 password hashes, 30-day hashed server sessions, Secure HttpOnly SameSite cookies, and authentication rate limits.
+- Member profiles, public verified badge, bio, follow/unfollow and block/unblock.
+- Create posts, like posts, nested comment replies and comment reactions.
+- Public room chat with replies and reactions.
+- Private direct-message threads, message replies and reactions. Only the two participants can read a thread.
+- Notifications for follows, replies, reactions and new messages.
+
+## Moderation
+
+- Roles: member, moderator, admin.
+- The first account can claim the initial owner role through a one-time setup code. The code hash is stored in D1 and is removed after use.
+- Admins can grant/revoke verification, change roles and suspend/restore members.
+- Moderators can review reports, reply to reports, set status and record a resolution.
+- Moderation changes are written to `community_moderation_events`.
+- Members cannot grant themselves verified status or elevate their role.
+
+## Media status
+
+Media metadata and post-media tables are prepared, but upload is **not active**. Cloudflare R2 is not enabled on the account yet. `POST /api/media` therefore returns HTTP 503 until R2 is enabled, a bucket is created, the Worker is bound to it, and the upload handler is deployed. No file upload is claimed as working.
+
+## Ziyu browser tools
+
+Community Ziyu has public `web_search` and `web_open` tool definitions and uses the shared ReGen Ziyu system prompt. Browser access is restricted to public HTTP/HTTPS pages. It does not accept users' passwords, raw cookie strings, or session tokens. Authenticated browser sessions and external write actions are not enabled in this release; a future release should use per-user isolated browser sessions where a user signs in manually and explicitly confirms actions.
 
 ## Routes
 
-- `GET /healthz`
-- `GET /api/topics`
-- `GET /api/posts?topic=showcase`
-- `POST /api/posts`
-- `GET /api/posts/:slug`
-- `POST /api/posts/:slug/comments`
-- `POST /api/posts/:slug/like`
-- `POST /api/posts/:slug/report`
-- `POST /ziyu/chat`
+- `GET /healthz`, `GET /api/me`
+- `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`
+- `GET /api/topics`, `GET /api/posts`, `POST /api/posts`, `GET /api/posts/:slug`
+- `POST /api/posts/:slug/comments`, `POST /api/posts/:slug/like`
+- `POST /api/comments/:id/react`
+- `GET /api/users/:username`, `POST /api/users/:username/follow`, `POST /api/users/:username/block`
+- `GET /api/community/chat`, `POST /api/community/chat`, `POST /api/community/chat/:id/react`
+- `GET /api/messages`, `GET /api/messages/:username`, `POST /api/messages/:username`, `POST /api/messages/:id/react`
+- `POST /api/report`, `GET /api/notifications`, `POST /api/notifications/read`
+- `PATCH /api/profile`, `GET /api/admin/summary`, `GET /api/admin/reports`, `PATCH /api/admin/reports/:id`
+- `GET /api/admin/users`, `PATCH /api/admin/users/:id`, `GET /api/admin/audit`
+- `POST /api/ziyu/chat`
+- `POST /api/media` (503 until R2 is enabled)
 
-## D1 schema
+## Development and deployment
 
-Apply `schema.sql` to the existing `regen-store` database. It is an additive migration; do not create a second community database or drop the existing community tables.
-
-## MCP connections
-
-- Public API MCP: `https://api.regen-engine.workers.dev/mcp`. Requires a ReGen developer API key.
-- Full Engine MCP: `https://regen-engine-mcp.regen-engine.workers.dev/mcp`. Requires the local ReGen Agent and one-time pairing before workspace access. Writes, imports, builds, and publishing require local confirmation.
-
-The Community Ziyu widget does not claim direct Engine MCP access; it can explain how to connect it and help design/implement code, while actual local project operations go through a paired Engine MCP session.
-
-## Current boundaries
-
-This first public community version focuses on text discussions. Image/file attachments, member accounts, private messaging, threaded replies deeper than one level, and a moderator dashboard are not implemented. Reports are stored for future moderator review; they do not automatically hide content.
+The Worker source is `infra/workers/community/worker.js`. Apply `schema.sql` only to an empty D1 database; existing production data should be migrated incrementally, not dropped or recreated.
