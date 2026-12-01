@@ -1,6 +1,6 @@
 import { ReGenRelay } from "./relay-do.js";
 import { createGameTemplate } from "./game-template.mjs";
-const SERVER = { name: "regen-engine-mcp", version: "0.4.3" };
+const SERVER = { name: "regen-engine-mcp", version: "0.4.4" };
 const SUPPORTED_PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const ALLOWED_ORIGINS = new Set(["https://chatgpt.com", "https://chat.openai.com"]);
 const TOOLS = [
@@ -186,7 +186,7 @@ function engineInfo() {
     name: "ReGen Engine",
     upstream: "Godot Engine",
     repository: "https://github.com/cezii-pixel/ReGen-Godot-",
-    branch: "master",
+    branch: "feature/game-pipeline-v1",
     baseline: "Godot 4.8-rc",
     bridge_version: SERVER.version,
     remote_mode: "paired-device-workspace",
@@ -200,7 +200,7 @@ function capabilities() {
       "Workspace-scoped file list and UTF-8 reads",
       "Locally confirmed text writes, reviewed multi-file project scaffolding, and generated 2D/3D Godot starter projects",
       "Allowlisted HTTPS 3D model, animation, texture, and audio asset imports with local approval",
-      "Allowlisted Godot CLI version, import, editor validation, headless smoke test, debug/release export, and structured validate/smoke diagnostics",
+      "Allowlisted Godot CLI version, import, editor validation, headless smoke test, desktop debug/release export, Android APK export, Android AAB export, and structured validate/smoke diagnostics; exports require configured project presets and output paths",
       "Fixed Blender scene setup, GLB/GLTF/FBX/OBJ import, turntable keyframe animation, PNG rendering, and GLB export",
       "Local terminal confirmation for every engine task",
       "Locally approved GitHub Release publishing with device-only credentials",
