@@ -5,6 +5,7 @@ const LocalRuntime = preload("res://addons/regen_ai/local_runtime.gd")
 const ModelManager = preload("res://addons/regen_ai/model_manager.gd")
 
 const CONFIG_PATH := "user://regen_ai.cfg"
+const STORE_SEARCH_URL := "https://store.regen-engine.workers.dev/api/v1/search/query"
 const MAX_CONTEXT_FILES := 18
 const MAX_CONTEXT_BYTES := 90000
 const MAX_PATCH_FILES := 16
@@ -15,6 +16,14 @@ var local_runtime: LocalRuntime
 var model_manager: ModelManager
 var model_dialog: FileDialog
 var http: HTTPRequest
+var store_http: HTTPRequest
+var store_query_edit: LineEdit
+var store_kind_option: OptionButton
+var store_results_label: RichTextLabel
+var store_request_queue: Array[Dictionary] = []
+var current_store_request: Dictionary = {}
+var store_context := ""
+var store_search_auto := false
 var panel_root: Control
 var endpoint_edit: LineEdit
 var model_edit: LineEdit
@@ -51,6 +60,10 @@ func _enter_tree() -> void:
     http.timeout = 180.0
     add_child(http)
     http.request_completed.connect(_on_request_completed)
+    store_http = HTTPRequest.new()
+    store_http.timeout = 20.0
+    add_child(store_http)
+    store_http.request_completed.connect(_on_store_search_completed)
     health_http = HTTPRequest.new()
     health_http.timeout = 4.0
     add_child(health_http)
@@ -72,6 +85,8 @@ func _exit_tree() -> void:
         health_http.cancel_request()
     if is_instance_valid(http):
         http.cancel_request()
+    if is_instance_valid(store_http):
+        store_http.cancel_request()
     if is_instance_valid(panel_root):
         remove_control_from_bottom_panel(panel_root)
         panel_root.queue_free()
@@ -117,6 +132,34 @@ func _build_panel() -> Control:
     save_button.pressed.connect(_start_local_ai)
     model_row.add_child(save_button)
     root.add_child(model_row)
+
+    var store_heading := Label.new()
+    store_heading.text = "ReGen Store  /  Assets + Plugins"
+    root.add_child(store_heading)
+
+    var store_row := HBoxContainer.new()
+    store_query_edit = LineEdit.new()
+    store_query_edit.placeholder_text = "Search plugins, textures, audio, animation..."
+    store_query_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    store_row.add_child(store_query_edit)
+    store_kind_option = OptionButton.new()
+    store_kind_option.add_item("All")
+    store_kind_option.add_item("Plugins")
+    store_kind_option.add_item("Assets")
+    store_kind_option.add_item("Templates")
+    store_row.add_child(store_kind_option)
+    var store_search_button := Button.new()
+    store_search_button.text = "Search Store"
+    store_search_button.pressed.connect(_search_store_manual)
+    store_row.add_child(store_search_button)
+    root.add_child(store_row)
+
+    store_results_label = RichTextLabel.new()
+    store_results_label.bbcode_enabled = false
+    store_results_label.fit_content = true
+    store_results_label.custom_minimum_size.y = 56
+    store_results_label.text = "Search the catalog here. ReGen AI also looks up packages requested during game production."
+    root.add_child(store_results_label)
 
     model_dialog = FileDialog.new()
     model_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
@@ -186,7 +229,7 @@ func _build_panel() -> Control:
     root.add_child(apply_button)
 
     var note := Label.new()
-    note.text = "Offline-first: prompts and project files stay on this device. No API key or remote fallback."
+    note.text = "AI inference stays local. Store lookup sends search terms only; prompts and project files remain on this device."
     note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     note.add_theme_color_override("font_color", Color(0.68, 0.72, 0.78))
     root.add_child(note)
@@ -278,6 +321,103 @@ func _on_health_completed(result: int, response_code: int, _headers: PackedStrin
         _set_status("Loading local model...")
 
 
+func _search_store_manual() -> void:
+    var query := store_query_edit.text.strip_edges()
+    if query.is_empty():
+        _set_status("Enter a Store search term.")
+        return
+    var kind := ""
+    match store_kind_option.selected:
+        1:
+            kind = "plugin"
+        2:
+            kind = "asset"
+        3:
+            kind = "template"
+    store_request_queue.clear()
+    store_context = ""
+    store_request_queue.append({"query": query, "kind": kind, "category": ""})
+    store_search_auto = false
+    store_results_label.text = "Searching ReGen Store..."
+    _fetch_next_store_request()
+
+
+func _queue_store_asset_requests(requests: Array) -> void:
+    store_request_queue.clear()
+    store_context = ""
+    for request in requests.slice(0, 6):
+        if not request is Dictionary:
+            continue
+        var query := str(request.get("query", "")).strip_edges()
+        if query.is_empty():
+            continue
+        var kind := str(request.get("kind", "asset")).to_lower()
+        if kind not in ["asset", "plugin", "template"]:
+            kind = ""
+        store_request_queue.append({
+            "query": query,
+            "kind": kind,
+            "category": str(request.get("category", "")).strip_edges()
+        })
+    if store_request_queue.is_empty():
+        return
+    store_search_auto = true
+    store_results_label.text = "ReGen AI is checking requested Store packages..."
+    _fetch_next_store_request()
+
+
+func _fetch_next_store_request() -> void:
+    if store_request_queue.is_empty():
+        if store_search_auto:
+            if not store_context.is_empty():
+                preview_edit.text += "\n\nSTORE LOOKUP RESULTS\n" + store_context
+            store_results_label.text = "Store lookup finished. Review package names, compatibility and licenses before installing."
+            _set_status("Milestone ready. Store references added to the review.")
+        else:
+            store_results_label.text = store_context if not store_context.is_empty() else "No published listings matched this search."
+        return
+    current_store_request = store_request_queue.pop_front()
+    var parameters := "query=" + str(current_store_request.get("query", "")).uri_encode()
+    var kind := str(current_store_request.get("kind", ""))
+    var category := str(current_store_request.get("category", ""))
+    if not kind.is_empty():
+        parameters += "&kind=" + kind.uri_encode()
+    if not category.is_empty():
+        parameters += "&category=" + category.uri_encode()
+    var error := store_http.request(STORE_SEARCH_URL + "?" + parameters, PackedStringArray(), HTTPClient.METHOD_GET)
+    if error != OK:
+        store_context += "\n- Store request failed for: " + str(current_store_request.get("query", ""))
+        _fetch_next_store_request()
+
+
+func _on_store_search_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+    var query := str(current_store_request.get("query", ""))
+    if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 300:
+        store_context += "\n- Store lookup unavailable for: " + query
+        _fetch_next_store_request()
+        return
+    var data: Variant = JSON.parse_string(body.get_string_from_utf8())
+    if not data is Dictionary:
+        store_context += "\n- Store returned an invalid response for: " + query
+        _fetch_next_store_request()
+        return
+    var hits: Array = data.get("hits", [])
+    if hits.is_empty():
+        store_context += "\n- No published Store listing for: " + query
+    else:
+        store_context += "\nSearch: " + query
+        for hit in hits.slice(0, 5):
+            if not hit is Dictionary:
+                continue
+            var asset: Dictionary = hit.get("asset", hit)
+            store_context += "\n- " + str(asset.get("name", "Unnamed package"))
+            store_context += " | " + str(asset.get("kind", "asset")) + " | " + str(asset.get("category", "General"))
+            store_context += " | " + str(asset.get("publisher", {}).get("name", "Unknown publisher"))
+            store_context += " | " + str(asset.get("license_type", "License not supplied"))
+            store_context += " | " + str(asset.get("store_url", ""))
+    _fetch_next_store_request()
+
+
 func _submit(mode: String) -> void:
     if busy:
         return
@@ -310,6 +450,8 @@ func _submit(mode: String) -> void:
     pending_production_next_stage = ""
     pending_production_complete = false
     var context := _collect_project_context()
+    if not store_context.is_empty():
+        context += "\n\nREGEN STORE SEARCH RESULTS (metadata only):\n" + store_context
     var system_prompt := _build_system_prompt(mode)
     var user_prompt := "USER TASK:\n" + task + "\n\nPROJECT CONTEXT (bounded text snapshot):\n" + context
     if mode.begins_with("production_"):
@@ -503,12 +645,12 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
             _set_status("Patch exceeds the 16-file limit.")
             return
     var next_steps: Array = parsed.get("next_steps", [])
+    var asset_requests: Array = parsed.get("asset_requests", [])
     var preview := pending_summary
     if active_mode.begins_with("production_"):
         preview += "\n\nMilestone: " + pending_production_stage
         preview += "\nNext milestone: " + (pending_production_next_stage if not pending_production_next_stage.is_empty() else "Final validation")
         preview += "\nGeneration stages complete: " + ("yes" if pending_production_complete else "no")
-        var asset_requests: Array = parsed.get("asset_requests", [])
         if not asset_requests.is_empty():
             preview += "\n\nStore / asset requirements:"
             for request in asset_requests.slice(0, 8):
@@ -529,6 +671,8 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
     apply_button.disabled = pending_files.is_empty()
     _set_status("Plan ready." if pending_files.is_empty() else "Milestone ready for review.")
     _update_production_controls()
+    if not asset_requests.is_empty():
+        _queue_store_asset_requests(asset_requests)
 
 func _confirm_apply() -> void:
     if pending_files.is_empty():
