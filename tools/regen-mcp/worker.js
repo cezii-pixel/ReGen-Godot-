@@ -86,6 +86,13 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
   },
   {
+    name: "regen_device_apply_patch",
+    description: "Apply a reviewed multi-file Godot project patch containing 1-40 UTF-8 files. It can create or update scripts, scenes, resources and config. The paired device prints every path, previous/next SHA-256 and byte count, saves backups for updated files, and requires the exact word PATCH. It rejects duplicate paths, traversal, symlinks, Git/Godot internals, and stale files changed after preview.",
+    inputSchema: { type: "object", properties: { patches: { type: "array", minItems: 1, maxItems: 40, items: { type: "object", properties: { path: { type: "string", minLength: 1, maxLength: 512 }, content: { type: "string", maxLength: 500000 } }, required: ["path", "content"], additionalProperties: false } } }, required: ["patches"], additionalProperties: false },
+    securitySchemes: [{ type: "noauth" }],
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
+  },
+  {
     name: "regen_device_publish_github_release",
     description: "Publish a local build artifact to a GitHub Release in the repository configured by REGEN_GITHUB_REPO. The local device must have REGEN_GITHUB_TOKEN with repository Contents write permission. Only files under builds/ can be published, up to 500 MiB, and the local terminal requires PUBLISH confirmation. The token never leaves the device.",
     inputSchema: { type: "object", properties: { tag: { type: "string", minLength: 1, maxLength: 80 }, title: { type: "string", minLength: 1, maxLength: 120 }, notes: { type: "string", maxLength: 5000 }, artifact_path: { type: "string", minLength: 1, maxLength: 240 } }, required: ["tag", "title", "artifact_path"], additionalProperties: false },
@@ -226,7 +233,7 @@ function capabilities() {
     implemented: [
       "MCP Streamable HTTP endpoint and one-time paired-device relay",
       "Workspace-scoped file listing, UTF-8 reads, text search with file/line excerpts, and project metadata inspection",
-      "Locally confirmed text writes, reviewed multi-file project scaffolding, and generated 2D/3D Godot starter projects",
+      "Locally confirmed file writes, transactional multi-file create/update patches with backups and rollback, reviewed project scaffolding, and generated 2D/3D Godot starter projects",
       "Allowlisted HTTPS 3D model, animation, texture, and audio asset imports with local approval",
       "Allowlisted Godot CLI version, resource import, editor validation, headless smoke testing, structured diagnostics, and a guarded export pipeline that imports and validates before desktop or Android builds",
       "Fixed Blender scene setup, GLB/GLTF/FBX/OBJ import, turntable keyframe animation, PNG rendering, and GLB export",
@@ -448,6 +455,16 @@ async function handle(request, env) {
         };
         const queued = await relayCall(env, "/enqueue", { sessionId, command });
         return rpc(id, textResult({ job_id: queued.jobId, status: queued.status, next: "Call regen_device_job_status with this job_id after the paired agent completes the read-only inspection." }), origin);
+      }
+      if (params.name === "regen_device_apply_patch") {
+        if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
+        const queued = await relayCall(env, "/enqueue", { sessionId, command: { type: "apply_patch", patches: args.patches } });
+        return rpc(id, textResult({
+          job_id: queued.jobId,
+          status: queued.status,
+          local_confirmation: "The local agent previews every patch, displays old/new hashes, creates backups for replaced files and requires the exact word PATCH before applying the transaction.",
+          next: "After the local agent completes the transaction, inspect the returned backup directory and run regen_device_test_project to validate the resulting project."
+        }), origin);
       }
       if (["regen_device_workspace", "regen_device_list", "regen_device_read", "regen_device_write"].includes(params.name)) {
         if (!sessionId) throw new Error("MCP session is missing. Reconnect and pair the device.");
