@@ -50,6 +50,7 @@ var production_autopilot_checkbox: CheckBox
 var production_batches_this_session := 0
 var production_store_pending := false
 var production_continue_queued := false
+var production_validation_context := ""
 var pending_mode_after_local_ready := ""
 var pending_files: Array[Dictionary] = []
 var pending_summary := ""
@@ -527,6 +528,8 @@ func _submit(mode: String) -> void:
         context += "\n\nREGEN STORE SEARCH RESULTS (metadata only):\n" + store_context
     var system_prompt := _build_system_prompt(mode)
     var user_prompt := "USER TASK:\n" + task + "\n\nPROJECT CONTEXT (bounded text snapshot):\n" + context
+    if not production_validation_context.is_empty():
+        user_prompt += "\n\nAUTOMATIC GODOT RESOURCE VALIDATION ERRORS FROM THE PREVIOUS BATCH:\n" + production_validation_context
     if mode.begins_with("production_"):
         user_prompt += "\n\nPRODUCTION MILESTONE TO IMPLEMENT:\n" + production_stage
     var payload := {
@@ -904,21 +907,40 @@ func _apply_pending_files(dialog: ConfirmationDialog = null) -> void:
     if applied > 0:
         EditorInterface.get_resource_filesystem().scan()
     var expected_files := pending_files.size()
+    var validation_errors: Array[String] = []
+    if applied > 0:
+        validation_errors = await _validate_generated_files(pending_files.slice(0, applied))
     if active_mode.begins_with("production_") and applied == expected_files:
-        if pending_production_stage_complete:
-            _advance_production_stage()
-            if production_complete:
-                _set_status("Generation stages complete. Runtime QA and APK/AAB builds still need verification.")
-            else:
-                _set_status("Milestone applied. Next: " + production_stage)
-        else:
+        if not validation_errors.is_empty():
+            production_validation_context = "\n".join(validation_errors)
             production_stage = PRODUCTION_STAGES[production_stage_index]
             production_complete = false
             production_active = true
+            pending_production_stage_complete = false
             _persist_production_state()
-            _set_status("Patch applied. Continue the current milestone: " + production_stage)
+            preview_edit.text += "\n\nGODOT RESOURCE VALIDATION FAILED\n" + production_validation_context
+            _set_status("Godot found resource parse/load errors. ReGen AI will prepare a repair batch.")
+        else:
+            production_validation_context = ""
+            if pending_production_stage_complete:
+                _advance_production_stage()
+                if production_complete:
+                    _set_status("Generation stages complete. Runtime QA and APK/AAB builds still need verification.")
+                else:
+                    _set_status("Milestone applied. Next: " + production_stage)
+            else:
+                production_stage = PRODUCTION_STAGES[production_stage_index]
+                production_complete = false
+                production_active = true
+                _persist_production_state()
+                _set_status("Patch applied. Continue the current milestone: " + production_stage)
     else:
-        _set_status("Applied " + str(applied) + " of " + str(expected_files) + " files.")
+        if not validation_errors.is_empty():
+            _set_status("Files were applied, but Godot resource validation reported errors: " + str(validation_errors.size()))
+            if active_mode.begins_with("production_"):
+                _pause_production_autopilot("Autopilot paused after a partial write. Review the project files and backups.")
+        else:
+            _set_status("Applied " + str(applied) + " of " + str(expected_files) + " files.")
         if active_mode.begins_with("production_") and is_instance_valid(production_autopilot_checkbox) and production_autopilot_checkbox.button_pressed:
             _pause_production_autopilot("Autopilot paused because only part of the file batch could be written.")
     pending_files.clear()
@@ -926,6 +948,27 @@ func _apply_pending_files(dialog: ConfirmationDialog = null) -> void:
     _update_production_controls()
     if active_mode.begins_with("production_"):
         _maybe_continue_production()
+
+
+func _validate_generated_files(files: Array) -> Array[String]:
+    var diagnostics: Array[String] = []
+    await get_tree().create_timer(0.45).timeout
+    var checked_extensions := [".gd", ".tscn", ".tres", ".gdshader", ".gdshaderinc"]
+    for item in files:
+        if not item is Dictionary:
+            continue
+        var relative := str(item.get("path", ""))
+        var extension := "." + relative.get_extension()
+        if extension not in checked_extensions:
+            continue
+        var resource_path := "res://" + relative
+        var loaded: Resource = ResourceLoader.load(resource_path, "", ResourceLoader.CACHE_MODE_IGNORE)
+        if loaded == null:
+            diagnostics.append(relative + ": Godot could not parse or load this resource.")
+        elif extension == ".tscn" and not loaded is PackedScene:
+            diagnostics.append(relative + ": the scene did not load as a PackedScene.")
+    return diagnostics
+
 
 func _set_status(message: String) -> void:
     if is_instance_valid(status_label):
