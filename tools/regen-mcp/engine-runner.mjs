@@ -116,6 +116,45 @@ export async function runGodotTask({ projectRoot, operation, preset, output, bin
   };
 }
 
+
+export async function runGodotBuild({
+  projectRoot,
+  operation,
+  preset,
+  output,
+  binary = process.env.REGEN_GODOT_BIN || "godot",
+  timeoutMs = DEFAULT_TIMEOUT,
+  runTask = runGodotTask
+}) {
+  if (!["export_debug", "export_release", "export_apk", "export_aab"].includes(operation)) {
+    throw new Error("A build operation must be an export_debug, export_release, export_apk, or export_aab task.");
+  }
+  const preflight = [];
+  for (const stage of ["import", "validate"]) {
+    const result = await runTask({ projectRoot, operation: stage, binary, timeoutMs });
+    preflight.push(result);
+    if (!result.success) {
+      return {
+        success: false,
+        stopped_at: stage,
+        preflight,
+        build: null,
+        artifact: null,
+        diagnostics: preflight.flatMap(item => item.diagnostics || []).slice(0, 100)
+      };
+    }
+  }
+  const build = await runTask({ projectRoot, operation, preset, output, binary, timeoutMs });
+  return {
+    success: build.success,
+    stopped_at: build.success ? null : "build",
+    preflight,
+    build,
+    artifact: build.success ? build.artifact : null,
+    diagnostics: [...preflight.flatMap(item => item.diagnostics || []), ...(build.diagnostics || [])].slice(0, 100)
+  };
+}
+
 export async function runGodotDebugCycle({ projectRoot, binary = process.env.REGEN_GODOT_BIN || "godot" }) {
   const validation = await runGodotTask({ projectRoot, operation: "validate", binary });
   if (!validation.success) return { success: false, stopped_at: "validate", validation, smoke_test: null, diagnostics: validation.diagnostics };
