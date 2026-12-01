@@ -507,6 +507,8 @@ func _submit(mode: String) -> void:
     if not _save_config():
         return
     if mode == "production_start":
+        store_context = ""
+        production_validation_context = ""
         production_batches_this_session = 0
         production_store_pending = false
         production_continue_queued = false
@@ -531,6 +533,8 @@ func _submit(mode: String) -> void:
         context += "\n\nREGEN STORE SEARCH RESULTS (metadata only):\n" + store_context
     var system_prompt := _build_system_prompt(mode)
     var user_prompt := "USER TASK:\n" + task + "\n\nPROJECT CONTEXT (bounded text snapshot):\n" + context
+    if not store_context.is_empty():
+        user_prompt += "\n\nREGEN STORE SEARCH RESULTS (metadata only; package files are not installed):\n" + store_context
     if not production_validation_context.is_empty():
         user_prompt += "\n\nAUTOMATIC GODOT RESOURCE VALIDATION ERRORS FROM THE PREVIOUS BATCH:\n" + production_validation_context
     if mode.begins_with("production_"):
@@ -664,7 +668,7 @@ Interpret one natural-language game brief as an end-to-end production request. B
 Do not request or expose secrets. Never include API keys in generated files. Never generate shell scripts, executable binaries, project.godot changes, editor settings, or files outside the project source folders.
 """ + mode_instruction + production_instruction + """
 Respond with ONLY one valid JSON object using this schema:
-{"summary":"short result","stage_complete":false,"files":[{"path":"scripts/example.gd","content":"complete UTF-8 file content"}],"asset_requests":[{"kind":"asset or plugin","category":"Store category","query":"search phrase","reason":"why it is needed"}],"quality_gates":["specific checks"],"next_steps":["specific validation or next task"]}
+{"summary":"short result","stage_complete":false,"files":[{"path":"scripts/example.gd","content":"complete UTF-8 file content"}],"asset_requests":[{"kind":"asset, plugin or template","category":"Store category","query":"search phrase","reason":"why it is needed"}],"quality_gates":["specific checks"],"next_steps":["specific validation or next task"]}
 Rules:
 - Maximum 16 files, maximum 900000 total content characters.
 - Paths must be relative, use forward slashes, and have one of: .gd .tscn .tres .gdshader .gdshaderinc .cs .json .cfg .md .txt
