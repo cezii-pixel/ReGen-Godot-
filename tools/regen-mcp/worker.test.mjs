@@ -41,6 +41,7 @@ test("MCP tools/list exposes project, asset, engine, Blender and release operati
     "regen_device_search",
     "regen_device_build",
     "regen_device_test_project",
+    "regen_device_apply_patch",
     "regen_device_create_game_project",
     "regen_device_install_ai_addon",
     "regen_device_asset_import",
@@ -114,16 +115,18 @@ test("device tools queue project inspection, search, file I/O and build/test job
   await call(4, "regen_device_list", { path: "scenes" });
   await call(5, "regen_device_read", { path: "project.godot" });
   await call(6, "regen_device_write", { path: "scripts/player.gd", content: "extends CharacterBody3D\\n" });
-  const build = await call(7, "regen_device_build", { mode: "apk", preset: "Android", output: "builds/game.apk" });
-  const testResult = await call(8, "regen_device_test_project");
+  await call(7, "regen_device_apply_patch", { patches: [{ path: "scripts/player.gd", content: "extends CharacterBody3D\\nfunc _ready(): pass\\n" }, { path: "scenes/main.tscn", content: "[gd_scene format=3]\\n" }] });
+  const build = await call(8, "regen_device_build", { mode: "apk", preset: "Android", output: "builds/game.apk" });
+  const testResult = await call(9, "regen_device_test_project");
 
   const queued = calls.filter(item => item.route === "/enqueue").map(item => item.body.command);
-  assert.deepEqual(queued.map(item => item.type), ["inspect", "search", "list", "read", "write", "engine_task", "debug_cycle"]);
+  assert.deepEqual(queued.map(item => item.type), ["inspect", "search", "list", "read", "write", "apply_patch", "engine_task", "debug_cycle"]);
   assert.equal(queued[1].query, "extends CharacterBody3D");
   assert.equal(queued[4].path, "scripts/player.gd");
-  assert.equal(queued[5].operation, "export_apk");
-  assert.equal(queued[5].preset, "Android");
-  assert.equal(queued[5].output, "builds/game.apk");
+  assert.equal(queued[5].patches.length, 2);
+  assert.equal(queued[6].operation, "export_apk");
+  assert.equal(queued[6].preset, "Android");
+  assert.equal(queued[6].output, "builds/game.apk");
   assert.deepEqual(build.build.preflight, ["import", "validate"]);
   assert.equal(testResult.status, "queued");
 });
