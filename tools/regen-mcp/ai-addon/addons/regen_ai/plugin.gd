@@ -3,7 +3,7 @@ extends EditorPlugin
 
 const LocalRuntime = preload("res://addons/regen_ai/local_runtime.gd")
 const ModelManager = preload("res://addons/regen_ai/model_manager.gd")
-const ZIYU_ICON = preload("res://addons/regen_ai/ziyu_icon.svg")
+const ZIYU_ICON = preload("res://addons/regen_ai/ziyu-icon.png")
 const AI_NAME := "Ziyu"
 
 const CONFIG_PATH := "user://regen_ai.cfg"
