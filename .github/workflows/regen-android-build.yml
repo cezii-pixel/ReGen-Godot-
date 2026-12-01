@@ -172,7 +172,7 @@ jobs:
           fi
           unzip -l "$apk" | grep -q "lib/arm64-v8a/libregen_llama_server.so"
           "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose "$apk"
-          package="$("$ANDROID_HOME/build-tools/36.1.0/apkanalyzer" manifest application-id "$apk")"
+          package="$("$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$apk" | sed -n "s/^package: name=\x27\([^\x27]*\)\x27.*/\1/p")"
           if [ "$package" != "com.regen.engine.editor.debug" ]; then
             echo "Unexpected Android package ID: $package" >&2
             exit 1
