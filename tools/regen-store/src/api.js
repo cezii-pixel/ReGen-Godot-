@@ -31,7 +31,7 @@ const parseTags = (value) => {
 };
 const publicAsset = (row, origin) => ({
   name: row.name,
-  kind: row.item_kind || "asset",
+  kind: row.asset_type === "template" ? "template" : row.item_kind || "asset",
   category: row.category || "General",
   slug: row.slug,
   description: row.description || "",
