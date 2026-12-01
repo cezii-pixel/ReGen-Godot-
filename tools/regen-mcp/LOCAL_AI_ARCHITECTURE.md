@@ -26,7 +26,27 @@ The ReGen AI dock imports a user-selected `.gguf` model asynchronously, validate
 - Do not download a multi-gigabyte model without explicit user action and a storage-size warning.
 
 ## Agent capabilities
-The local model provides reasoning and code generation. ReGen's project tools provide bounded file/scene inspection, patch previews, reviewed writes, procedural scene/mesh/material/shader generation, AnimationPlayer resources, debugging, and validation. Blender automation is available only when Blender is installed locally.
+The local model provides reasoning and code generation. ReGen's project tools provide bounded file/scene inspection, patch previews, backup-protected writes, procedural scene/mesh/material/shader generation, AnimationPlayer/AnimationTree resources, debugging, and resource validation. Production mode runs a checkpointed eight-stage workflow and can iterate in bounded batches until the model reports the current milestone complete. Store lookups add catalog metadata to the model context; they do not download or install packages. Blender automation is available only when Blender is installed locally.
+
+## End-to-end production workflow
+1. The user gives one natural-language brief in the ReGen AI dock and selects **Build a complete game**.
+2. The local model receives a bounded project snapshot, the original brief, the current milestone, validation errors from the previous batch, and any ReGen Store search metadata.
+3. It returns strict JSON containing a summary, complete project file contents, Store package requests, quality gates and next steps.
+4. ReGen validates every path and patch size, writes a backup before replacing existing files, asks Godot to rescan, and loads generated GDScript/scene/resource/shader files to catch parse/load failures.
+5. When validation fails, the error report is fed into the next local repair batch. When it passes, the production checkpoint advances only when the model explicitly marks the current milestone complete.
+6. Autopilot is bounded to 48 generation batches per session. It can be paused, resumed and reviewed. It is not an unlimited background agent.
+7. Final Android APK/AAB export is a separate build-and-device-validation step. A completed generation checklist does not prove a signed, installable or performant release.
+
+## Store taxonomy
+The Store separates **Plugins** (editor extensions, importers, build tools and workflow tooling), **Assets** (runtime content such as models, textures, audio, shaders and VFX) and **Project templates**. Categories include 3D, 2D, Animation, Audio, Characters, Environments, Materials, Shaders, VFX, UI, AI, Tools, Gameplay, Physics, Networking, Terrain, Vegetation, Fonts, Editor Tools, Importers, Navigation, Multiplayer, Procedural Generation, Particles, Lighting and World Building.
+
+The agent must distinguish catalog discovery from package installation. It must never mark a package as installed merely because a search result exists. If the package delivery pipeline is unavailable or a package is not listed, the agent should create a procedural fallback where technically feasible and record the missing dependency in its production manifest.
+
+## Quality and capability boundaries
+- The local model can author GDScript, C#, scenes, materials, shaders, procedural geometry and animation logic within its context and output limits.
+- It can create code-driven audio and particle systems, but that is not equivalent to professionally authored voice, music, Foley or motion-captured animation.
+- It cannot autonomously invent and attach binary GLB/FBX/PNG/WAV files through a text-only JSON patch response. Those require a real asset-generation/import pipeline or reviewed Store package delivery.
+- AAA-scale production is a long iterative process. The agent should build a playable vertical slice first, then implement systems and verify them incrementally rather than claiming one prompt guarantees a finished AAA game.
 
 3D asset creation and animation are tool pipelines, not abilities inherently contained in the model. Binary GLB/FBX output must only be claimed when the asset pipeline actually generated it. Destructive edits, builds, and publishing require explicit approval and rollback.
 
