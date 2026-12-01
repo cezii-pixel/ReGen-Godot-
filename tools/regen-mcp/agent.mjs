@@ -6,6 +6,7 @@ import { createInterface } from "node:readline/promises";
 import { runGodotTask, runGodotBuild, runGodotDebugCycle } from "./engine-runner.mjs";
 import { validateAssetImport, downloadAssetBytes } from "./asset-import.mjs";
 import { createProjectFiles } from "./project-writer.mjs";
+import { applyProjectPatch } from "./project-patch.mjs";
 import { publishGithubRelease } from "./github-release.mjs";
 import { runBlenderTask } from "./blender-runner.mjs";
 import { searchWorkspace, inspectWorkspace } from "./workspace-tools.mjs";
@@ -197,6 +198,33 @@ async function createProjectFileBatch(command) {
   });
 }
 
+async function applyPatchBatch(command) {
+  return await applyProjectPatch({
+    workspaceRoot: root,
+    patches: command.patches,
+    confirm: async preview => {
+      if (!stdin.isTTY) return false;
+      const rl = createInterface({ input: stdin, output: stdout });
+      try {
+        console.log("\nMULTI-FILE PROJECT PATCH REQUEST");
+        console.log("Files: " + preview.total_files);
+        console.log("Total bytes: " + preview.total_bytes);
+        console.log("Transaction SHA-256: " + preview.transaction_sha256);
+        for (const file of preview.files) {
+          console.log("  " + file.action.toUpperCase() + " " + file.path + " (" + file.bytes + " bytes)");
+          if (file.previous_sha256) console.log("    previous: " + file.previous_sha256);
+          console.log("    next:     " + file.next_sha256);
+        }
+        console.log("Updated files receive recoverable backups under .regen-agent/backups/.");
+        const answer = await rl.question("Type PATCH to apply this exact transaction, or anything else to reject: ");
+        return answer.trim() === "PATCH";
+      } finally {
+        rl.close();
+      }
+    }
+  });
+}
+
 async function publishReleaseTask(command) {
   return await publishGithubRelease({
     workspaceRoot: root,
@@ -341,6 +369,7 @@ async function execute(command) {
     return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation", "asset-import", "project-scaffold", "godot-import", "github-release-publish", "godot-validate", "godot-smoke-test", "godot-debug-cycle", "godot-export", "godot-android-apk-export", "godot-android-aab-export", "blender-scene-setup", "blender-model-import", "blender-animation", "blender-render", "blender-glb-export"], restrictions: ["workspace-scoped", "no-arbitrary-shell", "fixed-godot-operations-only", "local-confirmation-required"] };
   }
   if (command.type === "project_files") return await createProjectFileBatch(command);
+  if (command.type === "apply_patch") return await applyPatchBatch(command);
   if (command.type === "search") return await searchWorkspace({ workspaceRoot: root, query: command.query, path: command.path, maxResults: command.max_results, caseSensitive: command.case_sensitive });
   if (command.type === "inspect") return await inspectWorkspace({ workspaceRoot: root });
   if (command.type === "install_ai_addon") return await installAiAddon(command);
