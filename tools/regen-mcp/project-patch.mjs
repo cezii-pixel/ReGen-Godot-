@@ -8,7 +8,7 @@ const MAX_TOTAL_BYTES = 1_000_000;
 const MAX_BACKUP_BYTES = 5_000_000;
 
 function parseRelativePath(value) {
-  if (typeof value !== "string" || !value || value.length > 512 || value.startsWith("/") || value.includes("\\\\") || value.includes("\0")) {
+  if (typeof value !== "string" || !value || value.length > 512 || value.startsWith("/") || value.includes("\\") || value.includes("\0")) {
     throw new Error("Patch paths must be safe, relative workspace paths.");
   }
   const parts = value.split("/");
