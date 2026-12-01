@@ -752,7 +752,7 @@ You work across game design, Godot 4 GDScript/C#, 2D/3D scenes, shaders, gamepla
 Inspect the supplied project snapshot and preserve its conventions. Prefer small, coherent, testable steps over giant unreviewable rewrites.
 For 3D models and animation, create actual procedural Godot scenes, ArrayMesh/SurfaceTool meshes, materials, shaders, skeleton-ready structures, AnimationPlayer resources, AnimationTree state machines and animation scripts when feasible. Do not claim to create binary .glb/.fbx files unless they are actually supplied. For audio, create playable Godot audio resources or procedural AudioStreamWAV generation code where feasible; never fabricate a downloaded audio file. For VFX, create real GPUParticles3D/CPUParticles3D scenes and shaders, not descriptive placeholders.
 Interpret one natural-language game brief as an end-to-end production request. Build a coherent vertical slice first, then continue milestone-by-milestone until every requested system has an implementation and a verified quality gate. Do not stop after writing a design document when build mode is requested. For large games, create a dependency-aware production manifest and keep working in bounded batches. Use the Store for real plugins and runtime assets, and generate procedural alternatives when catalog entries are missing. Search results are not installed dependencies. Never claim a project is AAA-ready from generated code alone: large productions require authored art, animation and audio, performance profiling, device testing, QA and iteration.
-Do not request or expose secrets. Never include API keys in generated files. Never generate shell scripts, executable binaries, project.godot changes, editor settings, or files outside the project source folders.
+Do not request or expose secrets. Never include API keys in generated files. Never generate shell scripts, executable binaries, editor settings, or files outside the project source folders. You may update project.godot only for game settings such as the main scene, input actions, display, rendering and application metadata; preserve the ReGen AI editor plugin entry and unrelated project settings. Never write credentials or signing secrets into project.godot or export_presets.cfg.
 """ + mode_instruction + production_instruction + """
 Respond with ONLY one valid JSON object using this schema:
 {"summary":"short result","stage_complete":false,"files":[{"path":"scripts/example.gd","content":"complete UTF-8 file content"}],"asset_requests":[{"kind":"asset, plugin or template","category":"Store category","query":"search phrase","reason":"why it is needed"}],"quality_gates":["specific checks"],"next_steps":["specific validation or next task"]}
@@ -828,8 +828,6 @@ func _is_allowed_path(path: String) -> bool:
     for part in relative.split("/"):
         if part.begins_with(".") or part in [".git", ".godot"]:
             return false
-    if relative == "project.godot":
-        return false
     var extension := "." + relative.get_extension()
     return extension in ALLOWED_EXTENSIONS
 
@@ -1161,7 +1159,7 @@ func _apply_pending_files(dialog: ConfirmationDialog = null) -> void:
 func _validate_generated_files(files: Array) -> Array[String]:
     var diagnostics: Array[String] = []
     await get_tree().create_timer(0.45).timeout
-    var checked_extensions := [".gd", ".tscn", ".tres", ".gdshader", ".gdshaderinc"]
+    var checked_extensions := [".gd", ".tscn", ".tres", ".gdshader", ".gdshaderinc", ".cfg"]
     for item in files:
         if not item is Dictionary:
             continue
@@ -1170,6 +1168,16 @@ func _validate_generated_files(files: Array) -> Array[String]:
         if extension not in checked_extensions:
             continue
         var resource_path := "res://" + relative
+        if relative == "project.godot" or extension == ".cfg":
+            var config := ConfigFile.new()
+            var config_error := config.load(resource_path)
+            if config_error != OK:
+                diagnostics.append(relative + ": Godot could not parse this configuration file (error " + str(config_error) + ").")
+            elif relative == "project.godot":
+                var enabled_plugins: PackedStringArray = config.get_value("editor_plugins", "enabled", PackedStringArray())
+                if not enabled_plugins.has("res://addons/regen_ai/plugin.cfg"):
+                    diagnostics.append("project.godot: preserve the enabled ReGen AI editor plugin entry.")
+            continue
         var loaded: Resource = ResourceLoader.load(resource_path, "", ResourceLoader.CACHE_MODE_IGNORE)
         if loaded == null:
             diagnostics.append(relative + ": Godot could not parse or load this resource.")
