@@ -62,7 +62,7 @@ jobs:
             "/api/auth/register", "/api/auth/login", "/api/profile",
             "/api/topics", "/api/posts", "/comments", "/like", "/report",
             "/api/community/chat", "/api/messages", "/api/admin/reports",
-            "/api/admin/users", "/ziyu/chat", "web_search", "web_open",
+            "/api/admin/users", "/api/my-reports", "/ziyu/chat", "web_search", "web_open",
             "@cf/openai/gpt-oss-120b"
           ];
           const requiredSchema = [
