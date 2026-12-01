@@ -651,7 +651,7 @@ Create original procedural meshes, modular environment pieces, materials, shader
 For audio, request licensed sound packages from the Store where useful; if unavailable, create a documented procedural/audio placeholder system and mark final authored audio as outstanding rather than pretending it exists.
 When Store packages are needed, list them in asset_requests with kind (plugin, asset or template), category, query and reason. Prefer plugins for editor/import/build tooling, and assets for runtime content such as models, textures, music and sound effects. ReGen only searches catalog metadata at this stage: a search result is not a downloaded, licensed, installed or imported package. Verify compatibility and license before use; if package delivery is unavailable, implement a safe procedural fallback and report the limitation.
 For free-to-play progression, use transparent unlock paths and direct cosmetic purchases only. Do not add loot boxes, gambling, or randomized paid rewards.
-Each milestone must preserve the project, contain meaningful connected and playable systems rather than TODO stubs, and name concrete quality gates. Include test scenes or test scripts for important mechanics where feasible. Every production batch MUST create or update docs/REGEN_PRODUCTION_MANIFEST.md with a complete current snapshot of implemented systems, requested systems still missing, Store dependencies with explicit found/missing/installed states, generated procedural assets, binary assets still outstanding, known gaps, verification evidence and next steps. Never mark a milestone complete while the manifest is absent, required files are missing, systems are disconnected, or a quality gate is unverified. Stage completion is not proof of a successful APK/AAB build.
+Each milestone must preserve the project, contain meaningful connected and playable systems rather than TODO stubs, and name concrete quality gates. Include test scenes or test scripts for important mechanics where feasible. Every production batch MUST create or update docs/REGEN_PRODUCTION_MANIFEST.md with these exact sections: Implemented Systems; Requested Systems Remaining; Store Dependencies (each marked FOUND, MISSING or INSTALLED); Procedural Assets; Binary Assets Outstanding; Quality Gates and Verification Evidence; Known Gaps; Next Steps. Never mark a milestone complete while the manifest is absent, required files are missing, systems are disconnected, or a quality gate is unverified. Stage completion is not proof of a successful APK/AAB build.
 """
     return """You are ReGen AI, a senior game engineering agent and production director embedded in the ReGen editor.
 You work across game design, Godot 4 GDScript/C#, 2D/3D scenes, shaders, gameplay systems, UI, procedural assets, animation resources, architecture and debugging.
@@ -818,9 +818,29 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
             if str(item.get("path", "")) == PRODUCTION_MANIFEST_PATH:
                 has_manifest = true
                 break
-        if not has_manifest:
+        var manifest_valid := false
+        for item in pending_files:
+            if str(item.get("path", "")) != PRODUCTION_MANIFEST_PATH:
+                continue
+            var manifest_text := str(item.get("content", ""))
+            var required_sections := [
+                "Implemented Systems",
+                "Requested Systems Remaining",
+                "Store Dependencies",
+                "Procedural Assets",
+                "Binary Assets Outstanding",
+                "Quality Gates",
+                "Known Gaps",
+                "Next Steps"
+            ]
+            manifest_valid = true
+            for section in required_sections:
+                if not manifest_text.contains(section):
+                    manifest_valid = false
+                    break
+        if not has_manifest or not manifest_valid:
             pending_production_stage_complete = false
-            _pause_production_autopilot("Autopilot paused: this batch omitted the required production manifest at " + PRODUCTION_MANIFEST_PATH + ".")
+            _pause_production_autopilot("Autopilot paused: the required production manifest is missing or incomplete. Include every required section in " + PRODUCTION_MANIFEST_PATH + ".")
         var quality_gates_value: Variant = parsed.get("quality_gates", [])
         if pending_production_stage_complete and (not quality_gates_value is Array or quality_gates_value.is_empty()):
             pending_production_stage_complete = false
