@@ -147,17 +147,17 @@ export default {
     }
     if(url.pathname==="/v1/chat/completions" && request.method==="POST"){
       if(!env||!env.AI)return jsonCors({error:"AI service is not configured"},503);
-      const auth=await authenticateApiKey(request,env,true);
-      if(auth.error)return jsonCors({error:auth.error},auth.status);
       if(!(request.headers.get("content-type")||"").includes("application/json"))return jsonCors({error:"Content-Type must be application/json"},415);
       let body;try{body=await request.json();}catch{return jsonCors({error:"Invalid JSON body"},400);}
       const messages=normalizeMessages(body.messages,10000);
       if(!messages.length||messages[messages.length-1].role!=="user")return jsonCors({error:"A user message is required"},400);
       if(body.model&&body.model!=="regen-ziyu-free")return jsonCors({error:"Only regen-ziyu-free is available on the free plan"},400);
+      const auth=await authenticateApiKey(request,env,true);
+      if(auth.error)return jsonCors({error:auth.error},auth.status);
       try{
         const reply=await runZiyu(env,messages,1200);
         if(!reply)return jsonCors({error:"Ziyu returned an empty response"},502);
-        return jsonCors({id:"chatcmpl_"+crypto.randomUUID().replace(/-/g,""),object:"chat.completion",created:Math.floor(Date.now()/1000),model:"regen-ziyu-free",choices:[{index:0,message:{role:"assistant",content:reply},finish_reason:"stop"}],usage:{prompt_tokens:0,completion_tokens:0,total_tokens:0},quota:{daily_limit:auth.daily_limit,daily_used:auth.daily_used,daily_remaining:Math.max(0,auth.daily_limit-auth.daily_used)}});
+        return jsonCors({id:"chatcmpl_"+crypto.randomUUID().replace(/-/g,""),object:"chat.completion",created:Math.floor(Date.now()/1000),model:"regen-ziyu-free",choices:[{index:0,message:{role:"assistant",content:reply},finish_reason:"stop"}],quota:{daily_limit:auth.daily_limit,daily_used:auth.daily_used,daily_remaining:Math.max(0,auth.daily_limit-auth.daily_used)}});
       }catch{return jsonCors({error:"Ziyu is temporarily unavailable"},503);}
     }
     if(url.pathname==="/ziyu/chat"){
