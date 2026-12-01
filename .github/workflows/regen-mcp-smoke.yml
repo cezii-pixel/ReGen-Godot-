@@ -71,7 +71,7 @@ jobs:
             -H 'MCP-Protocol-Version: 2025-11-25' \
             --data '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
             https://regen-engine-mcp.regen-engine.workers.dev/mcp | tee /tmp/tools.json
-          node -e "const x=require('/tmp/tools.json'); const n=(x.result?.tools||[]).map(t=>t.name); for(const t of ['regen_engine_info','regen_capabilities','regen_project_blueprint','regen_pair_device','regen_device_workspace','regen_device_list','regen_device_read','regen_device_write','regen_device_create_game_project','regen_device_create_project_files','regen_device_asset_import','regen_device_engine_task','regen_device_debug_cycle','regen_device_blender_task','regen_device_publish_github_release','regen_device_job_status','regen_unpair_device']) if(!n.includes(t)) process.exit(1)"
+          node -e "const x=require('/tmp/tools.json'); const n=(x.result?.tools||[]).map(t=>t.name); for(const t of ['regen_engine_info','regen_capabilities','regen_project_blueprint','regen_pair_device','regen_device_workspace','regen_device_list','regen_device_project_inspect','regen_device_search','regen_device_read','regen_device_write','regen_device_create_game_project','regen_device_create_project_files','regen_device_asset_import','regen_device_build','regen_device_test_project','regen_device_engine_task','regen_device_debug_cycle','regen_device_blender_task','regen_device_publish_github_release','regen_device_job_status','regen_unpair_device']) if(!n.includes(t)) process.exit(1)"
 
       - name: Check project blueprint tool
         run: |
