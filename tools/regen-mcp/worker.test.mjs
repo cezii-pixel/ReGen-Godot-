@@ -61,8 +61,9 @@ test("capabilities clearly describe Blender and outstanding visual automation", 
   const response = await mcp({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "regen_capabilities", arguments: {} } }, session);
   const text = response.data.result.content[0].text;
   assert.match(text, /Blender scene setup/);
-  assert.match(text, /Android APK export/);
-  assert.match(text, /Android AAB export/);
+  assert.match(text, /Android builds/);
+  assert.match(text, /resource import/);
+  assert.match(text, /editor validation/);
   assert.match(text, /Automated game UI interaction/);
   assert.match(text, /release signing configuration/);
 });
