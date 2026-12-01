@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildGodotArgs, parseGodotDiagnostics } from "./engine-runner.mjs";
+import { buildGodotArgs, parseGodotDiagnostics, runGodotBuild } from "./engine-runner.mjs";
 
 const root = "/workspace/game";
 
@@ -47,4 +47,43 @@ test("parses Godot errors and warnings into bounded structured diagnostics", () 
   assert.equal(diagnostics[0].path, "res://scripts/player.gd");
   assert.equal(diagnostics[0].line, 17);
   assert.equal(diagnostics[1].severity, "warning");
+});
+
+test("build pipeline imports and validates before exporting", async () => {
+  const calls = [];
+  const runTask = async args => {
+    calls.push(args.operation);
+    return { success: true, operation: args.operation, diagnostics: [], artifact: args.operation.startsWith("export_") ? "/workspace/game/builds/game.apk" : null };
+  };
+  const result = await runGodotBuild({
+    projectRoot: root,
+    operation: "export_apk",
+    preset: "Android",
+    output: "builds/game.apk",
+    runTask
+  });
+  assert.deepEqual(calls, ["import", "validate", "export_apk"]);
+  assert.equal(result.success, true);
+  assert.equal(result.artifact, "/workspace/game/builds/game.apk");
+  assert.equal(result.preflight.length, 2);
+});
+
+test("build pipeline stops before export when preflight fails", async () => {
+  const calls = [];
+  const runTask = async args => {
+    calls.push(args.operation);
+    return { success: args.operation !== "validate", operation: args.operation, diagnostics: [{ severity: "error", message: "validation failed" }] };
+  };
+  const result = await runGodotBuild({
+    projectRoot: root,
+    operation: "export_release",
+    preset: "Linux",
+    output: "builds/game.x86_64",
+    runTask
+  });
+  assert.deepEqual(calls, ["import", "validate"]);
+  assert.equal(result.success, false);
+  assert.equal(result.stopped_at, "validate");
+  assert.equal(result.build, null);
+  assert.equal(result.artifact, null);
 });
