@@ -9,6 +9,12 @@ Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent.
 - Authentication: **No authentication**
 - Do not configure OAuth. Device pairing is performed by a one-time code and an MCP session.
 
+## Public API MCP for third-party clients
+
+The API website exposes a separate public MCP server at `https://api.regen-engine.workers.dev/mcp`. It uses a ReGen developer API key in the HTTP Authorization bearer header and exposes public Store search, package metadata lookup, and the limited Ziyu coding assistant. Create a free key from the Developer access section at `https://api.regen-engine.workers.dev/`. The free tier currently allows 30 Ziyu calls per key per UTC day.
+
+This public API MCP is intentionally not the paired engine bridge below. It cannot read or modify local projects, execute Godot, build APK/AAB files, or control the ReGen editor. Use the paired ReGen Engine MCP endpoint for those operations.
+
 ## Available MCP tools
 
 - `regen_engine_info`: repository and engine metadata.
