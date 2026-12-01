@@ -735,7 +735,7 @@ export default {
    catch(error){return fail("Community service error. Retry the request.",500);}
   }
   if(request.method!=="GET"&&request.method!=="HEAD")return fail("Method not allowed.",405);
-  if(path==="/"||path==="/index.html"||/^\/owner\/[A-Za-z0-9_-]{24,}\/?$.test(path))return new Response(page,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer","permissions-policy":"camera=(),microphone=(),geolocation=()","content-security-policy":"default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'"}});
+  if(path==="/"||path==="/index.html"||/^\/owner\/[A-Za-z0-9_-]{24,}\/?$/.test(path))return new Response(page,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer","permissions-policy":"camera=(),microphone=(),geolocation=()","content-security-policy":"default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'"}});
   return fail("Not found.",404);
  }
 };
