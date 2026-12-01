@@ -607,8 +607,8 @@ func _maybe_continue_production() -> void:
 
 
 func _resume_production_autopilot() -> void:
-    production_continue_queued = false
     await get_tree().create_timer(0.35).timeout
+    production_continue_queued = false
     if not is_instance_valid(production_autopilot_checkbox) or not production_autopilot_checkbox.button_pressed:
         return
     if production_active and not production_complete and not busy and not production_store_pending and pending_files.is_empty():
@@ -875,7 +875,8 @@ func _confirm_apply() -> void:
     dialog.popup_centered(Vector2i(560, 420))
 
 func _apply_pending_files(dialog: ConfirmationDialog = null) -> void:
-    var timestamp := str(Time.get_unix_time_from_system())
+    busy = true
+    var timestamp := str(Time.get_unix_time_from_system()) + "-" + str(Time.get_ticks_usec())
     var applied := 0
     for item in pending_files:
         var relative := str(item.path)
@@ -888,13 +889,26 @@ func _apply_pending_files(dialog: ConfirmationDialog = null) -> void:
         if FileAccess.file_exists(destination):
             var backup_path := "res://.regen-ai-backups/" + timestamp + "/" + relative
             var backup_absolute := ProjectSettings.globalize_path(backup_path)
-            DirAccess.make_dir_recursive_absolute(backup_absolute.get_base_dir())
+            var backup_directory_error := DirAccess.make_dir_recursive_absolute(backup_absolute.get_base_dir())
+            if backup_directory_error != OK and backup_directory_error != ERR_ALREADY_EXISTS:
+                _set_status("Could not create a safe backup directory for " + relative + ". Original file was not overwritten.")
+                break
             var old_file := FileAccess.open(destination, FileAccess.READ)
             var backup := FileAccess.open(backup_path, FileAccess.WRITE)
-            if old_file != null and backup != null:
-                backup.store_buffer(old_file.get_buffer(old_file.get_length()))
-                backup.close()
-                old_file.close()
+            if old_file == null or backup == null:
+                if is_instance_valid(old_file):
+                    old_file.close()
+                if is_instance_valid(backup):
+                    backup.close()
+                _set_status("Could not back up " + relative + ". Original file was not overwritten.")
+                break
+            backup.store_buffer(old_file.get_buffer(old_file.get_length()))
+            var backup_error := backup.get_error()
+            backup.close()
+            old_file.close()
+            if backup_error != OK:
+                _set_status("Backup failed for " + relative + ". Original file was not overwritten.")
+                break
         var output := FileAccess.open(destination, FileAccess.WRITE)
         if output == null:
             _set_status("Could not write " + relative)
@@ -945,6 +959,7 @@ func _apply_pending_files(dialog: ConfirmationDialog = null) -> void:
             _pause_production_autopilot("Autopilot paused because only part of the file batch could be written.")
     pending_files.clear()
     apply_button.disabled = true
+    busy = false
     _update_production_controls()
     if active_mode.begins_with("production_"):
         _maybe_continue_production()
