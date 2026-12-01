@@ -10,7 +10,7 @@ object ReGenAIProcess {
     @Synchronized
     fun start(nativeLibraryDir: String, modelPath: String, logPath: String, port: Int, contextSize: Int): String {
         val current = process
-        if (current != null && current.isAlive) return "OK:${current.pid()}"
+        if (current != null && current.isAlive) return "OK:running"
         val executable = File(nativeLibraryDir, "libregen_llama_server.so")
         val model = File(modelPath)
         if (!executable.isFile || !executable.canExecute()) return "ERROR:Bundled Android local runtime is missing or not executable."
@@ -29,7 +29,7 @@ object ReGenAIProcess {
                 "--no-webui"
             )
             process = ProcessBuilder(args).redirectErrorStream(true).redirectOutput(log).start()
-            "OK:${process!!.pid()}"
+            "OK:running"
         } catch (error: Exception) {
             "ERROR:${error.javaClass.simpleName}: ${error.message ?: "could not start local inference"}"
         }
