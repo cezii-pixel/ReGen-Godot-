@@ -318,7 +318,13 @@ func _on_health_completed(result: int, response_code: int, _headers: PackedStrin
             health_timer.stop()
         _set_status("Local model ready. Offline inference enabled.")
     else:
-        _set_status("Loading local model...")
+        if local_runtime != null and not local_runtime.is_running():
+            local_ready = false
+            if is_instance_valid(health_timer):
+                health_timer.stop()
+            _set_status("Local model process exited. Try a smaller GGUF quantization and inspect user://regen_ai/runtime/llama-server.log.")
+        else:
+            _set_status("Loading local model...")
 
 
 func _search_store_manual() -> void:
