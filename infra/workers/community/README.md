@@ -8,7 +8,7 @@ The official ReGen creator community, served by the existing Cloudflare Worker.
 - Public URL: `https://unity.regen-engine.workers.dev`
 - D1 database: `regen-store` (`f8dc3cdd-18ea-4a80-881e-7337ef4a7339`)
 - Bindings: `DB` (D1), `AI` (Workers AI), `ZIYU_RATE_LIMIT` (20 requests per minute per IP)
-- Ziyu model: `@cf/openai/gpt-oss-120b`, the same model used by the public ReGen API assistant.
+- Ziyu model: `@cf/openai/gpt-oss-120b`. Community, API web chat, developer API, and API MCP use the same full Ziyu system prompt.
 
 This Worker intentionally reuses the existing `community_topics` and `community_posts` tables. The migration in `schema.sql` adds comments, likes, and reports without replacing the existing topic list or deleting published community content.
 
@@ -20,7 +20,7 @@ This Worker intentionally reuses the existing `community_topics` and `community_
 - Read and publish replies. Reply posting is limited to 20 per IP per UTC day.
 - Toggle a like on each discussion.
 - Report a discussion for moderator review.
-- Use Ziyu for game-system planning, software architecture, coding, debugging, ReGen API help, and learning. The assistant uses the same Workers AI model as the ReGen API site; it does not have access to a visitor's local files or paired editor unless that visitor separately connects the Engine MCP and pairs a local agent.
+- Use Ziyu for game-system planning, software architecture, coding, debugging, ReGen API help, and learning. The assistant uses the same Workers AI model and full system prompt as the ReGen API site, developer API, and API MCP; it does not have access to a visitor's local files or paired editor unless that visitor separately connects the Engine MCP and pairs a local agent.
 
 ## Routes
 
