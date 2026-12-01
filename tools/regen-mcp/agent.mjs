@@ -8,6 +8,7 @@ import { validateAssetImport, downloadAssetBytes } from "./asset-import.mjs";
 import { createProjectFiles } from "./project-writer.mjs";
 import { publishGithubRelease } from "./github-release.mjs";
 import { runBlenderTask } from "./blender-runner.mjs";
+import { searchWorkspace, inspectWorkspace } from "./workspace-tools.mjs";
 import { stdin, stdout } from "node:process";
 
 function parseRelativePath(value) {
@@ -246,7 +247,7 @@ async function runBlenderOperation(command) {
 }
 
 
-const AI_ADDON_REVISION = "bc6c2ec2d810df3ddb315679878eeed5297047eb";
+const AI_ADDON_REVISION = "7e07b7ecfea8d874c45378dbb390715e7b3060ec";
 
 async function installAiAddon(command) {
   if (command.revision !== AI_ADDON_REVISION) throw new Error("Untrusted ReGen AI addon revision.");
@@ -340,6 +341,8 @@ async function execute(command) {
     return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation", "asset-import", "project-scaffold", "godot-import", "github-release-publish", "godot-validate", "godot-smoke-test", "godot-debug-cycle", "godot-export", "godot-android-apk-export", "godot-android-aab-export", "blender-scene-setup", "blender-model-import", "blender-animation", "blender-render", "blender-glb-export"], restrictions: ["workspace-scoped", "no-arbitrary-shell", "fixed-godot-operations-only", "local-confirmation-required"] };
   }
   if (command.type === "project_files") return await createProjectFileBatch(command);
+  if (command.type === "search") return await searchWorkspace({ workspaceRoot: root, query: command.query, path: command.path, maxResults: command.max_results, caseSensitive: command.case_sensitive });
+  if (command.type === "inspect") return await inspectWorkspace({ workspaceRoot: root });
   if (command.type === "install_ai_addon") return await installAiAddon(command);
   if (command.type === "publish_release") return await publishReleaseTask(command);
   if (command.type === "asset_import") return await importAsset(command);
