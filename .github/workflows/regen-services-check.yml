@@ -3,7 +3,6 @@ name: ReGen Services Validation
 on:
   push:
     branches: [master]
-    branches: [feature/game-pipeline-v1]
     paths:
       - "tools/regen-download-portal/**"
       - "tools/regen-store/**"
