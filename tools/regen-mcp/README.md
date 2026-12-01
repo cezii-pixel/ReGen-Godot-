@@ -24,7 +24,7 @@ Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent.
 - `regen_device_create_project_files`: create a reviewed batch of up to 40 new Godot project files (scenes, scripts, resources, and config), without overwriting existing files.
 - `regen_device_publish_github_release`: upload a build from `builds/` to a GitHub Release and publish it after local confirmation.
 - `regen_device_blender_task`: use fixed Blender operations for scene setup, model import, animation, rendering, and GLB export.
-- `regen_device_engine_task`: run a fixed Godot operation (`version`, `import`, `validate`, `smoke_test`, `export_debug`, `export_release`) after local terminal confirmation.
+- `regen_device_engine_task`: run a fixed Godot operation (`version`, `import`, `validate`, `smoke_test`, `export_debug`, `export_release`, `export_apk`, `export_aab`) after local terminal confirmation.
 - `regen_device_debug_cycle`: run validation followed by a headless smoke test and return parsed Godot errors/warnings. The assistant can then propose an approved patch and rerun the cycle.
 - `regen_device_asset_import`: download GLB/GLTF/FBX/OBJ models, animated GLB/GLTF/FBX files, textures, or audio into a project asset folder after host allowlisting and local confirmation.
 - `regen_device_job_status`: retrieve the result of an operation.
@@ -105,6 +105,7 @@ Supported tasks:
 - `validate`: start the headless editor and quit after loading the project.
 - `smoke_test`: run the main project headlessly for 120 frames.
 - `export_debug` / `export_release`: export using a named preset to a path under `builds/`. The preset must already exist in `export_presets.cfg`, and export templates must be installed.
+- `export_apk` / `export_aab`: create an Android release APK or Android App Bundle using the named Android preset. Use matching output names such as `builds/game-release.apk` and `builds/game-release.aab`. Android export templates, a valid Android preset, and any required signing configuration must already be set up. Each output is a separate locally approved export.
 
 Exports are limited to `builds/`. The runner captures bounded stdout/stderr, enforces a 10-minute timeout, and reports the exit code. A successful export is not a substitute for installing and testing the resulting package on target hardware.
 
