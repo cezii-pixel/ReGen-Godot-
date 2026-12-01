@@ -1235,17 +1235,23 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
     if response_code < 200 or response_code >= 300:
         var message := "Provider returned HTTP " + str(response_code)
         if response is Dictionary:
-            message += ": " + str(response.get("error", {}).get("message", "request rejected"))
+            var error_value: Variant = response.get("error", {})
+            if error_value is Dictionary:
+                message += ": " + str(error_value.get("message", "request rejected"))
+            elif error_value is String:
+                message += ": " + error_value
         if active_mode.begins_with("production_"):
             _pause_production_autopilot(message)
         else:
             _set_status(message)
+        _update_production_controls()
         return
-    if not response is Dictionary or not response.has("choices") or response.choices.is_empty():
+    if not response is Dictionary or not response.has("choices") or not response.choices is Array or response.choices.is_empty():
         if active_mode.begins_with("production_"):
-            _pause_production_autopilot("Autopilot paused: the local runtime returned an unsupported response format.")
+            _pause_production_autopilot("Autopilot paused: the selected provider returned an unsupported response format.")
         else:
             _set_status("Provider response format is not chat-completions compatible.")
+        _update_production_controls()
         return
     var message: Dictionary = response.choices[0].get("message", {})
     var tool_calls: Variant = message.get("tool_calls", [])
@@ -1286,6 +1292,7 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
             _pause_production_autopilot("Autopilot paused: the local model did not return valid project-patch JSON.")
         else:
             _set_status("Agent response was not valid patch JSON. Nothing changed.")
+        _update_production_controls()
         return
     pending_summary = str(parsed.get("summary", "Proposed project update"))
     if active_mode.begins_with("production_"):
@@ -1299,6 +1306,7 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
         pending_production_complete = pending_production_stage_complete and production_stage_index == PRODUCTION_STAGES.size() - 1
     pending_files.clear()
     var total_bytes := 0
+    var seen_paths: Dictionary = {}
     for item in parsed.get("files", []):
         if not item is Dictionary or not item.get("content", null) is String:
             pending_files.clear()
@@ -1306,17 +1314,21 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
                 _pause_production_autopilot("Autopilot paused: the model returned an invalid project file entry.")
             else:
                 _set_status("Invalid file entry. Nothing changed.")
+            _update_production_controls()
             return
-        var path := str(item.get("path", ""))
+        var path := str(item.get("path", "")).strip_edges()
         var file_content := str(item.content)
         total_bytes += file_content.to_utf8_buffer().size()
-        if not _is_allowed_path("res://" + path) or path.contains("/") and path.split("/").has("..") or total_bytes > MAX_PATCH_BYTES:
+        var unsafe_path := path.is_empty() or path.begins_with("/") or path.begins_with("res://") or path.contains(":") or path.contains("\\") or seen_paths.has(path)
+        if unsafe_path or not _is_allowed_path("res://" + path) or total_bytes > MAX_PATCH_BYTES:
             pending_files.clear()
             if active_mode.begins_with("production_"):
-                _pause_production_autopilot("Autopilot paused: a proposed file path or patch size failed the safety checks.")
+                _pause_production_autopilot("Autopilot paused: a proposed file path, duplicate path or patch size failed the safety checks.")
             else:
-                _set_status("Patch contains a forbidden path or exceeds size limits.")
+                _set_status("Patch contains a forbidden or duplicate path, or exceeds size limits.")
+            _update_production_controls()
             return
+        seen_paths[path] = true
         pending_files.append({"path": path, "content": file_content})
         if pending_files.size() > MAX_PATCH_FILES:
             pending_files.clear()
@@ -1324,6 +1336,7 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
                 _pause_production_autopilot("Autopilot paused: the proposed patch exceeded the 16-file batch limit.")
             else:
                 _set_status("Patch exceeds the 16-file limit.")
+            _update_production_controls()
             return
     if active_mode.begins_with("production_"):
         var has_manifest := false
@@ -1576,7 +1589,7 @@ func _apply_pending_files(dialog: ConfirmationDialog = null) -> void:
 func _validate_generated_files(files: Array) -> Array[String]:
     var diagnostics: Array[String] = []
     await get_tree().create_timer(0.45).timeout
-    var checked_extensions := [".gd", ".tscn", ".tres", ".gdshader", ".gdshaderinc", ".cfg"]
+    var checked_extensions := [".gd", ".tscn", ".tres", ".gdshader", ".gdshaderinc", ".cfg", ".godot"]
     for item in files:
         if not item is Dictionary:
             continue
