@@ -28,6 +28,11 @@ test("MCP tools/list exposes project, asset, engine, Blender and release operati
   const listed = await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }, session);
   assert.equal(listed.response.status, 200);
   const names = listed.data.result.tools.map(tool => tool.name);
+  const engineTool = listed.data.result.tools.find(tool => tool.name === "regen_device_engine_task");
+  assert.ok(engineTool, "missing MCP tool: regen_device_engine_task");
+  const engineOperations = engineTool.inputSchema.properties.operation.enum;
+  assert.ok(engineOperations.includes("export_apk"));
+  assert.ok(engineOperations.includes("export_aab"));
   for (const name of [
     "regen_pair_device",
     "regen_device_workspace",
