@@ -205,7 +205,7 @@ async function apiRoute(request, env) {
     if (topic) { where.push("t.slug=?"); args.push(topic); }
     if (queryText) { where.push("(p.title LIKE ? OR p.body LIKE ?)"); args.push("%" + queryText + "%", "%" + queryText + "%"); }
     const statement =
-      "SELECT p.slug,p.title,p.body,p.author_name,p.created_at,p.user_id,u.username,u.display_name AS account_name,u.is_verified," +
+      "SELECT p.id,p.slug,p.title,p.body,p.author_name,p.created_at,p.user_id,u.username,u.display_name AS account_name,u.is_verified," +
       "t.name AS topic_name,(SELECT COUNT(*) FROM community_comments c WHERE c.post_id=p.id AND c.status='published') AS comment_count," +
       "((SELECT COUNT(*) FROM community_likes l WHERE l.post_id=p.id)+(SELECT COUNT(*) FROM community_post_likes pl WHERE pl.post_id=p.id)) AS like_count," +
       "CASE WHEN EXISTS(SELECT 1 FROM community_post_likes mine WHERE mine.post_id=p.id AND mine.user_id=?) THEN 1 ELSE 0 END AS liked " +
@@ -504,6 +504,39 @@ async function apiRoute(request, env) {
     return fail("Media upload handler is not enabled until the ReGen R2 bucket is provisioned.", 503);
   }
 
+  if (path === "/api/profile" && method === "PATCH") {
+    const auth = await requireUser(request, env);
+    if (auth.response) return auth.response;
+    const body = await readJson(request);
+    const display = String(body.display_name || "").trim();
+    const bio = String(body.bio || "").trim();
+    if (display.length < 2 || display.length > 32) return fail("Display name must be 2–32 characters.");
+    if (bio.length > 240) return fail("Bio must be 240 characters or fewer.");
+    await env.DB.prepare("UPDATE community_users SET display_name=?,bio=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
+      .bind(display,bio,auth.user.id).run();
+    const updated = await env.DB.prepare(
+      "SELECT id,username,display_name,bio,avatar_key,role,is_verified,status,created_at FROM community_users WHERE id=?"
+    ).bind(auth.user.id).first();
+    return json({ user: publicUser(updated) });
+  }
+  if (path === "/api/admin/users" && method === "GET") {
+    const auth = await requireModerator(request, env);
+    if (auth.response) return auth.response;
+    const query = String(url.searchParams.get("q") || "").trim().slice(0,40);
+    const where = ["status <> 'deleted'"];
+    const args = [];
+    if (query) {
+      where.push("(username LIKE ? OR display_name LIKE ?)");
+      args.push("%"+query+"%","%"+query+"%");
+    }
+    const rows = await env.DB.prepare(
+      "SELECT id,username,display_name,bio,role,is_verified,status,created_at,"+
+      "(SELECT COUNT(*) FROM community_posts p WHERE p.user_id=u.id) AS post_count,"+
+      "(SELECT COUNT(*) FROM community_follows f WHERE f.following_id=u.id) AS follower_count "+
+      "FROM community_users u WHERE "+where.join(" AND ")+" ORDER BY created_at DESC LIMIT 100"
+    ).bind(...args).all();
+    return json({ users: rows.results || [] });
+  }
   if (path === "/api/admin/summary" && method === "GET") {
     const auth = await requireModerator(request, env);
     if (auth.response) return auth.response;
@@ -520,7 +553,12 @@ async function apiRoute(request, env) {
     const auth = await requireModerator(request, env);
     if (auth.response) return auth.response;
     const rows = await env.DB.prepare(
-      "SELECT r.*,u.username AS reporter_username,u.display_name AS reporter_name,m.username AS moderator_username " +
+      "SELECT r.*,u.username AS reporter_username,u.display_name AS reporter_name,m.username AS moderator_username," +
+      "CASE r.target_type WHEN 'post' THEN (SELECT title || ': ' || body FROM community_posts WHERE slug=r.target_id OR id=CAST(r.target_id AS INTEGER) LIMIT 1) " +
+      "WHEN 'comment' THEN (SELECT body FROM community_comments WHERE id=CAST(r.target_id AS INTEGER) LIMIT 1) " +
+      "WHEN 'room_message' THEN (SELECT body FROM community_room_messages WHERE id=CAST(r.target_id AS INTEGER) LIMIT 1) " +
+      "WHEN 'dm_message' THEN (SELECT body FROM community_dm_messages WHERE id=CAST(r.target_id AS INTEGER) LIMIT 1) " +
+      "WHEN 'user' THEN (SELECT username || ': ' || display_name FROM community_users WHERE id=r.target_id LIMIT 1) ELSE '' END AS target_excerpt " +
       "FROM community_moderation_reports r LEFT JOIN community_users u ON u.id=r.reporter_id LEFT JOIN community_users m ON m.id=r.moderator_id " +
       "ORDER BY CASE r.status WHEN 'open' THEN 0 WHEN 'reviewing' THEN 1 ELSE 2 END,r.created_at DESC LIMIT 100"
     ).all();
