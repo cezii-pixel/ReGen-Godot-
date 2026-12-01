@@ -44,14 +44,13 @@ export default {
    let body;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
    const title=String(body.title||"").trim(),content=String(body.body||"").trim(),author=String(body.author_name||"Community member").trim().slice(0,32)||"Community member",topic=String(body.topic||"help");
    if(title.length<4||title.length>140||content.length<10||content.length>5000)return json({error:"Title must be 4–140 characters and body 10–5000 characters."},400);
-   const ipHash=await sha256("regen-community:"+ (request.headers.get("cf-connecting-ip")||"anonymous"));
-   const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM community_posts WHERE author_name=? AND created_at>=datetime('now','-1 day') AND slug LIKE ?").bind(author,ipHash.slice(0,8)+"%").first();
-   const recent=await env.DB.prepare("SELECT COUNT(*) AS total FROM community_posts WHERE created_at>=datetime('now','-1 day') AND author_name=?").bind(author).first();
-   if(Number(recent?.total||0)>=3)return json({error:"Posting limit reached. Try again tomorrow."},429);
+   const ipHash=await sha256("regen-community:"+(request.headers.get("cf-connecting-ip")||"anonymous"));
+   const recent=await env.DB.prepare("SELECT COUNT(*) AS total FROM community_posts WHERE ip_hash=? AND created_at>=datetime('now','-1 day')").bind(ipHash).first();
+   if(Number(recent?.total||0)>=3)return json({error:"Posting limit reached. Three posts per IP per day are allowed."},429);
    const category=await env.DB.prepare("SELECT id FROM community_topics WHERE slug=?").bind(topic).first();
    if(!category)return json({error:"Unknown community category"},400);
    const slug="post-"+crypto.randomUUID().replace(/-/g,"").slice(0,20);
-   await env.DB.prepare("INSERT INTO community_posts(topic_id,slug,title,body,author_name,status) VALUES(?,?,?,?,?,'published')").bind(category.id,slug,title,content,author).run();
+   await env.DB.prepare("INSERT INTO community_posts(topic_id,slug,title,body,author_name,status,ip_hash) VALUES(?,?,?,?,?,'published',?)").bind(category.id,slug,title,content,author,ipHash).run();
    return json({published:true,slug},201);
   }
   if(url.pathname==="/ziyu/chat"){
