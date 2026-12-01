@@ -172,7 +172,7 @@ jobs:
           fi
           unzip -l "$apk" | grep -q "lib/arm64-v8a/libregen_llama_server.so"
           "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose "$apk"
-          package="$("$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$apk" | awk -F"\x27" "/^package: name=/ { print \$2; exit }")"
+          package="$("$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$apk" | awk -F "'" '/^package: name=/ { print $2; exit }')"
           if [ "$package" != "com.regen.engine.editor.debug" ]; then
             echo "Unexpected Android package ID: $package" >&2
             exit 1
