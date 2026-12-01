@@ -615,7 +615,7 @@ func _submit(mode: String) -> void:
     pending_production_next_stage = ""
     pending_production_stage_complete = false
     pending_production_complete = false
-    var context := _collect_project_context()
+    var context := _collect_project_context(task)
     if not store_context.is_empty():
         context += "\n\nREGEN STORE SEARCH RESULTS (metadata only):\n" + store_context
     var system_prompt := _build_system_prompt(mode)
@@ -760,14 +760,45 @@ Rules:
 """
 
 
-func _collect_project_context() -> String:
+func _collect_project_context(task: String = "") -> String:
     var files: Array[String] = []
     _scan_context("res://", files)
-    files.sort()
     var manifest_path := "res://" + PRODUCTION_MANIFEST_PATH
-    if files.has(manifest_path):
-        files.erase(manifest_path)
-        files.push_front(manifest_path)
+    var ranked_files: Array[Dictionary] = []
+    var terms: Array[String] = []
+    var normalized_task := task.to_lower().replace(",", " ").replace(".", " ").replace("-", " ")
+    for token in normalized_task.split(" ", false):
+        if token.length() >= 4 and not terms.has(token):
+            terms.append(token)
+    for path in files:
+        var lower_path := path.to_lower()
+        var score := 0
+        if path == manifest_path:
+            score += 1000
+        if path == "res://project.godot":
+            score += 900
+        if lower_path.ends_with("/main.tscn") or lower_path.ends_with("/main.gd"):
+            score += 300
+        if lower_path.contains("/scenes/"):
+            score += 80
+        if lower_path.contains("/scripts/"):
+            score += 70
+        if lower_path.ends_with(".tscn"):
+            score += 40
+        if lower_path.ends_with(".gd"):
+            score += 30
+        if lower_path.contains("/addons/"):
+            score -= 100
+        if lower_path.contains("/tests/"):
+            score -= 20
+        for term in terms:
+            if lower_path.contains(term):
+                score += 12
+        ranked_files.append({"path": path, "score": score})
+    ranked_files.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("score", 0)) > int(b.get("score", 0)))
+    files.clear()
+    for entry in ranked_files:
+        files.append(str(entry.path))
     var file_index := "PROJECT FILES:\n"
     for path in files:
         var line := path + "\n"
