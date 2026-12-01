@@ -1,0 +1,82 @@
+name: ReGen Community Worker validation
+
+on:
+  push:
+    branches: [feature/community-portal]
+    paths:
+      - "infra/workers/community/**"
+      - ".github/workflows/community-worker-validation.yml"
+  pull_request:
+    branches: [feature/game-pipeline-v1, master]
+    paths:
+      - "infra/workers/community/**"
+      - ".github/workflows/community-worker-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check Worker JavaScript syntax
+        run: node --check infra/workers/community/worker.js
+
+      - name: Check embedded browser JavaScript
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          import os from "node:os";
+          import path from "node:path";
+          import { execFileSync } from "node:child_process";
+
+          const source = fs.readFileSync("infra/workers/community/worker.js", "utf8");
+          const pageStart = source.indexOf("const page=`");
+          const exportStart = source.indexOf("`;\nexport default", pageStart);
+          if (pageStart < 0 || exportStart < 0) {
+            throw new Error("Could not locate the embedded community page template.");
+          }
+          const page = source.slice(pageStart + "const page=`".length, exportStart);
+          const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+          if (!scripts.length) throw new Error("No browser script found in the community page.");
+          for (const [index, match] of scripts.entries()) {
+            const file = path.join(os.tmpdir(), `regen-community-browser-${index}.js`);
+            fs.writeFileSync(file, match[1]);
+            execFileSync(process.execPath, ["--check", file], { stdio: "inherit" });
+          }
+          console.log(`Validated ${scripts.length} embedded browser script(s).`);
+          NODE
+
+      - name: Verify additive community schema and routes
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const worker = fs.readFileSync("infra/workers/community/worker.js", "utf8");
+          const schema = fs.readFileSync("infra/workers/community/schema.sql", "utf8");
+          const requiredWorker = [
+            "/api/topics", "/api/posts", "/comments", "/like", "/report",
+            "/ziyu/chat", "@cf/openai/gpt-oss-120b"
+          ];
+          const requiredSchema = [
+            "community_comments", "community_likes", "community_reports",
+            "REFERENCES community_posts"
+          ];
+          for (const value of requiredWorker) {
+            if (!worker.includes(value)) throw new Error(`Missing Worker capability: ${value}`);
+          }
+          for (const value of requiredSchema) {
+            if (!schema.includes(value)) throw new Error(`Missing schema element: ${value}`);
+          }
+          console.log("Community routes, Ziyu model, and additive D1 schema are present.");
+          NODE
+
+      - name: Check whitespace and patch integrity
+        run: git diff --check
