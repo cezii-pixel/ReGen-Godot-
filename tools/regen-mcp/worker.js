@@ -213,7 +213,7 @@ function capabilities() {
       "Autonomous source patching without local review; the assistant can inspect diagnostics and request separately approved file edits and retests",
       "App-store and Steam distribution, package signing, and store metadata"
     ],
-    requirements: ["A paired device with Node.js 20+", "Godot editor executable available as godot or REGEN_GODOT_BIN", "Installed export templates and configured export_presets.cfg for builds"],
+    requirements: ["A paired device with Node.js 20+", "Godot editor executable available as godot or REGEN_GODOT_BIN", "Installed export templates and configured export_presets.cfg for builds", "Android release signing configuration for a signed AAB; debug APK export does not require a release keystore"],
     security_model: "Session-bound paired device; workspace-scoped operations; fixed argument allowlist; no shell; explicit local terminal confirmation."
   };
 }
