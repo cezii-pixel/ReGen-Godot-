@@ -43,3 +43,7 @@ jobs:
           grep -q 'result == HTTPRequest.RESULT_TIMEOUT' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'health_wait_attempts >= 45' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q '"max_tokens": 64' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q '".godot"]' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'var seen_paths: Dictionary = {}' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'duplicate path' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'elif error_value is String' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
