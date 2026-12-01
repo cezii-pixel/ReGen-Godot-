@@ -101,10 +101,14 @@ export class ReGenRelay {
         if (source.protocol !== "https:" || source.username || source.password) return json({ error: "Only HTTPS asset URLs without embedded credentials are accepted." }, 400);
       }
       if (command.type === "engine_task") {
-        if (!["version", "import", "validate", "smoke_test", "export_debug", "export_release"].includes(command.operation)) return json({ error: "Unsupported Godot operation." }, 400);
-        if (command.preset !== undefined && (typeof command.preset !== "string" || command.preset.length > 80)) return json({ error: "Invalid export preset." }, 400);
-        if (command.output !== undefined && (typeof command.output !== "string" || command.output.length > 240)) return json({ error: "Invalid export output path." }, 400);
-        if (["export_debug", "export_release"].includes(command.operation) && (!command.preset || !command.output)) return json({ error: "Export requires preset and output." }, 400);
+        const allowedOperations = ["version", "import", "validate", "smoke_test", "export_debug", "export_release", "export_apk", "export_aab"];
+        if (!allowedOperations.includes(command.operation)) return json({ error: "Unsupported Godot operation." }, 400);
+        const exportOperations = ["export_debug", "export_release", "export_apk", "export_aab"];
+        if (command.preset !== undefined && (typeof command.preset !== "string" || !command.preset.trim() || command.preset.length > 80)) return json({ error: "Invalid export preset." }, 400);
+        if (command.output !== undefined && (typeof command.output !== "string" || command.output.length > 240 || !validPath(command.output) || !command.output.startsWith("builds/"))) return json({ error: "Export output must be a safe relative path under builds/." }, 400);
+        if (exportOperations.includes(command.operation) && (!command.preset || !command.output)) return json({ error: "Export requires preset and output." }, 400);
+        if (command.operation === "export_apk" && !command.output.toLowerCase().endsWith(".apk")) return json({ error: "APK export output must end in .apk." }, 400);
+        if (command.operation === "export_aab" && !command.output.toLowerCase().endsWith(".aab")) return json({ error: "AAB export output must end in .aab." }, 400);
       }
       if (command.type === "write" && (typeof command.content !== "string" || command.content.length > 500_000)) return json({ error: "Write content is missing or too large." }, 413);
       const jobId = crypto.randomUUID();
