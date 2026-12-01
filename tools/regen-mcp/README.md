@@ -26,6 +26,8 @@ Cloudflare-hosted MCP endpoint with an authenticated, paired ReGen device agent.
 - `regen_device_create_project_files`: create a reviewed batch of up to 40 new Godot project files (scenes, scripts, resources, and config), without overwriting existing files.
 - `regen_device_publish_github_release`: upload a build from `builds/` to a GitHub Release and publish it after local confirmation.
 - `regen_device_blender_task`: use fixed Blender operations for scene setup, model import, animation, rendering, and GLB export.
+- `regen_device_build`: build a project with an existing export preset in `debug`, `release`, `apk`, or `aab` mode. It imports resources and validates the project before export; it stops instead of building when preflight fails.
+- `regen_device_test_project`: run editor validation followed by a 120-frame headless smoke test, returning structured errors and warnings.
 - `regen_device_engine_task`: run a fixed Godot operation (`version`, `import`, `validate`, `smoke_test`, `export_debug`, `export_release`, `export_apk`, `export_aab`) after local terminal confirmation.
 - `regen_device_debug_cycle`: run validation followed by a headless smoke test and return parsed Godot errors/warnings. The assistant can then propose an approved patch and rerun the cycle.
 - `regen_device_asset_import`: download GLB/GLTF/FBX/OBJ models, animated GLB/GLTF/FBX files, textures, or audio into a project asset folder after host allowlisting and local confirmation.
@@ -45,7 +47,7 @@ sh "$HOME/regen-install.sh"
 REGEN_WORKSPACE_ROOT="$HOME/ReGenProjects/MyGame" REGEN_DEVICE_LABEL="Android Termux" node "$HOME/.local/share/regen-agent/agent.mjs"
 ```
 
-Replace the example project folder with the actual folder you want ReGen MCP to access. If `curl` is not installed, install it with `pkg install curl`. The agent prints a one-time 24-character pairing code. Keep Termux running and enter that code with the `regen_pair_device` MCP tool in the same ChatGPT MCP session. After pairing, use workspace/list/read/write tools, `regen_device_create_project_files` for initial project scaffolding, `regen_device_asset_import` for model/animation assets, `regen_device_engine_task` for Godot validation and builds, and `regen_device_blender_task` for procedural scene setup, model import, turntable animation, preview rendering, and GLB export.
+Replace the example project folder with the actual folder you want ReGen MCP to access. If `curl` is not installed, install it with `pkg install curl`. The agent prints a one-time 24-character pairing code. Keep Termux running and enter that code with the `regen_pair_device` MCP tool in the same ChatGPT MCP session. After pairing, use workspace/list/inspect/search/read/write tools to understand an existing project; `regen_device_create_project_files` for reviewed scaffolding; `regen_device_asset_import` for approved model, animation, texture and audio imports; `regen_device_test_project` for validation and smoke testing; `regen_device_build` for guarded desktop or Android builds; and `regen_device_blender_task` for Blender scene setup, model import, turntable animation, preview rendering and GLB export.
 
 The agent polls the relay over outbound HTTPS, so the device does not need a public IP address, inbound port forwarding, or a domain of its own. After registration, the relay returns a pending state to valid device credentials until the MCP client redeems the one-time code; the agent remains running and prints a waiting message instead of treating this expected state as an authentication failure. It stores its local device credential in `~/.regen-agent/device.json` with restrictive file permissions. Keep that file private. If pairing has been revoked or the one-time code expired, remove that file and restart the agent to create a new pairing.
 
@@ -111,7 +113,7 @@ Supported tasks:
 - `export_debug` / `export_release`: export using a named preset to a path under `builds/`. The preset must already exist in `export_presets.cfg`, and export templates must be installed.
 - `export_apk` / `export_aab`: create an Android release APK or Android App Bundle using the named Android preset. Use matching output names such as `builds/game-release.apk` and `builds/game-release.aab`. Android export templates, a valid Android preset, and any required signing configuration must already be set up. Each output is a separate locally approved export.
 
-Exports are limited to `builds/`. The runner captures bounded stdout/stderr, enforces a 10-minute timeout, and reports the exit code. A successful export is not a substitute for installing and testing the resulting package on target hardware.
+Exports are limited to `builds/`. The build path runs three ordered stages: resource import, headless editor validation, then the selected export. If import or validation fails, export is not started and the result includes the failed stage and diagnostics. The runner captures bounded stdout/stderr, enforces a 10-minute timeout per stage, and reports the exit code and artifact path. A successful export is not a substitute for installing and testing the resulting package on target hardware.
 
 ## Write approval
 
