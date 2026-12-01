@@ -852,6 +852,8 @@ func _scan_context(directory: String, output: Array[String]) -> void:
 func _is_allowed_path(path: String) -> bool:
     if not path.begins_with("res://") or path.contains("..") or path.contains("\\"):
         return false
+    if path == "res://project.godot":
+        return true
     var relative := path.trim_prefix("res://")
     if relative.is_empty() or relative.begins_with("."):
         return false
