@@ -3,7 +3,7 @@ import os from "node:os";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { mkdir, readFile, writeFile, readdir, lstat, realpath, open, rename, unlink } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
-import { runGodotTask, runGodotDebugCycle } from "./engine-runner.mjs";
+import { runGodotTask, runGodotBuild, runGodotDebugCycle } from "./engine-runner.mjs";
 import { validateAssetImport, downloadAssetBytes } from "./asset-import.mjs";
 import { createProjectFiles } from "./project-writer.mjs";
 import { publishGithubRelease } from "./github-release.mjs";
@@ -350,6 +350,15 @@ async function execute(command) {
   if (command.type === "debug_cycle") return await runDebugCycle();
   if (command.type === "engine_task") {
     if (!await confirmEngineTask(command)) return { approved: false, message: "Engine task rejected locally." };
+    const buildOperations = ["export_debug", "export_release", "export_apk", "export_aab"];
+    if (buildOperations.includes(command.operation)) {
+      return await runGodotBuild({
+        projectRoot: root,
+        operation: command.operation,
+        preset: command.preset,
+        output: command.output
+      });
+    }
     return await runGodotTask({ projectRoot: root, operation: command.operation, preset: command.preset, output: command.output });
   }
   const absolutePath = command.type === "list" && !command.path ? root : (await resolveWorkspacePath(root, command.path, { allowMissingLeaf: command.type === "write" })).absolutePath;
