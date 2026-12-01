@@ -217,7 +217,7 @@ func _build_panel() -> Control:
 
     prompt_edit = TextEdit.new()
     prompt_edit.custom_minimum_size.y = 90
-    prompt_edit.placeholder_text = "Example: Build a third-person combat prototype with lock-on, combo states, enemy AI and mobile controls..."
+    prompt_edit.placeholder_text = "Example: Build a playable 3D anime open-world RPG with Echo powers, alter-ego evolution, boss combat, quests, animations and Android touch controls..."
     root.add_child(prompt_edit)
 
     var actions := HBoxContainer.new()
@@ -681,6 +681,10 @@ func _collect_project_context() -> String:
     var files: Array[String] = []
     _scan_context("res://", files)
     files.sort()
+    var manifest_path := "res://" + PRODUCTION_MANIFEST_PATH
+    if files.has(manifest_path):
+        files.erase(manifest_path)
+        files.push_front(manifest_path)
     var output := "PROJECT FILES:\n" + "\n".join(files) + "\n\nSELECTED SOURCE:\n"
     var used := output.to_utf8_buffer().size()
     var included := 0
