@@ -8,6 +8,7 @@ New editor installations start in **Local GGUF (offline)** mode. No cloud accoun
 
 - Android builds bundle the llama.cpp server for arm64. Desktop users install a compatible `llama-server` executable.
 - Import a compatible `.gguf` model with **Install GGUF model**. Model weights are user-supplied and are not bundled in the editor APK or downloaded automatically.
+- Before copying a model, Ziyu checks available storage with a 256 MiB reserve, checks every write, verifies the copied size and SHA-256, and preserves the previous model if replacement fails.
 - Inference stays on the device at `127.0.0.1:8080`. It is subject to available memory, model quantization, context size and device compatibility.
 - On memory-constrained Android devices, choose a small quantized model. Ziyu checks the available memory before starting the model and reports when the selected file exceeds its safe budget.
 
