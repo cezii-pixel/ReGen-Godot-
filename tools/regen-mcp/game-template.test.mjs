@@ -70,7 +70,7 @@ test("starter includes the ReGen AI editor agent with local credentials and revi
   const plugin = files.find(file => file.path === "addons/regen_ai/plugin.gd").content;
   const config = files.find(file => file.path === "addons/regen_ai/plugin.cfg").content;
   assert.match(project, /res:\/\/addons\/regen_ai\/plugin\.cfg/);
-  assert.match(config, /name="ReGen AI"/);
+  assert.match(config, /name="Ziyu"/);
   assert.match(plugin, /HTTPRequest\.new\(\)/);
   assert.match(plugin, /user:\/\/regen_ai\.cfg/);
   assert.match(plugin, /Review and apply file changes/);

@@ -3,6 +3,7 @@ extends EditorPlugin
 
 const LocalRuntime = preload("res://addons/regen_ai/local_runtime.gd")
 const ModelManager = preload("res://addons/regen_ai/model_manager.gd")
+const ZIYU_ICON = preload("res://addons/regen_ai/ziyu_icon.svg")
 const AI_NAME := "Ziyu"
 
 const CONFIG_PATH := "user://regen_ai.cfg"
@@ -93,6 +94,7 @@ func _enter_tree() -> void:
     model_manager.install_progress.connect(_on_model_install_progress)
     panel_root = _build_panel()
     add_control_to_bottom_panel(panel_root, AI_NAME)
+    set_dock_tab_icon(panel_root, ZIYU_ICON)
     http = HTTPRequest.new()
     http.timeout = 120.0
     add_child(http)
@@ -142,10 +144,20 @@ func _build_panel() -> Control:
     root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     root.add_theme_constant_override("separation", 8)
 
+    var title_row := HBoxContainer.new()
+    title_row.add_theme_constant_override("separation", 10)
+    var avatar := TextureRect.new()
+    avatar.texture = ZIYU_ICON
+    avatar.custom_minimum_size = Vector2(38, 38)
+    avatar.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+    avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    title_row.add_child(avatar)
     var heading := Label.new()
-    heading.text = AI_NAME + "  /  ReGen AI Project Agent"
+    heading.text = AI_NAME + "  /  ReGen Project Agent"
     heading.add_theme_font_size_override("font_size", 18)
-    root.add_child(heading)
+    heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    title_row.add_child(heading)
+    root.add_child(title_row)
 
     var endpoint_row := HBoxContainer.new()
     endpoint_edit = LineEdit.new()

@@ -307,7 +307,7 @@ async function installAiAddon(command) {
 
   const base = "https://raw.githubusercontent.com/cezii-pixel/ReGen-Godot-/" + AI_ADDON_REVISION + "/tools/regen-mcp/ai-addon/addons/regen_ai/";
   const downloads = [];
-  for (const file of ["plugin.cfg", "plugin.gd", "local_runtime.gd", "model_manager.gd"]) {
+  for (const file of ["plugin.cfg", "plugin.gd", "local_runtime.gd", "model_manager.gd", "patch_guard.gd", "ziyu_icon.svg"]) {
     const response = await fetch(base + file, { redirect: "error" });
     if (!response.ok) throw new Error("Could not download pinned ReGen AI addon source (" + file + ").");
     const bytes = new Uint8Array(await response.arrayBuffer());
