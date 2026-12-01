@@ -2,7 +2,7 @@ name: ReGen MCP relay tests
 
 on:
   push:
-    branches: [master]
+    branches: [master, feature/game-pipeline-v1]
     paths:
       - "tools/regen-mcp/**"
       - ".github/workflows/regen-mcp-relay-tests.yml"
@@ -29,5 +29,8 @@ jobs:
           node --check tools/regen-mcp/worker.js
           node --check tools/regen-mcp/relay-do.js
           node --check tools/regen-mcp/agent.mjs
+          node --check tools/regen-mcp/workspace-tools.mjs
+      - name: Test project search and inspection utilities
+        run: node --test tools/regen-mcp/workspace-tools.test.mjs
       - name: Test relay authorization, pairing, and job isolation
         run: node --test tools/regen-mcp/test/relay-do.test.mjs
