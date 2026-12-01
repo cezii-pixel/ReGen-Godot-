@@ -34,8 +34,8 @@ jobs:
           grep -q 'api_key_edit.secret = true' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
 
           test -f tools/regen-mcp/ai-addon/addons/regen_ai/patch_guard.gd
-          test -f tools/regen-mcp/ai-addon/addons/regen_ai/ziyu-icon.webp
-          grep -q '"patch_guard.gd", "ziyu-icon.webp"' tools/regen-mcp/agent.mjs
+          test -f tools/regen-mcp/ai-addon/addons/regen_ai/ziyu-icon.png
+          grep -q '"patch_guard.gd", "ziyu-icon.png"' tools/regen-mcp/agent.mjs
           grep -q 'set_dock_tab_icon(panel_root, ZIYU_ICON)' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'var title_row := HBoxContainer.new()' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
           grep -q 'Authorization: Bearer' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
