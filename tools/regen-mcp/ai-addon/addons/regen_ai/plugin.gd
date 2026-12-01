@@ -778,37 +778,27 @@ func _submit(mode: String) -> void:
         user_prompt += "\n\nAUTOMATIC GODOT RESOURCE VALIDATION ERRORS FROM THE PREVIOUS BATCH:\n" + production_validation_context
     if mode.begins_with("production_"):
         user_prompt += "\n\nPRODUCTION MILESTONE TO IMPLEMENT:\n" + production_stage
-    var payload := {
-        "model": model_edit.text.strip_edges(),
-        "temperature": 0.2,
-        "max_tokens": 16000,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
-        ]
-    }
-    var headers := PackedStringArray(["Content-Type: application/json"])
-    var url := endpoint_edit.text.strip_edges()
+    agent_messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_prompt}
+    ]
+    agent_tool_call_count = 0
+    agent_cloud_mode = cloud_mode
+    agent_api_key = api_key
+    agent_request_url = endpoint_edit.text.strip_edges().trim_suffix("/")
+    if not agent_request_url.ends_with("/chat/completions"):
+        agent_request_url += "/chat/completions"
+    agent_request_headers = PackedStringArray(["Content-Type: application/json"])
     if cloud_mode:
-        headers.append("Authorization: Bearer " + api_key)
-        headers.append("HTTP-Referer: https://regen-engine.workers.dev")
-        headers.append("X-Title: ReGen Engine Ziyu")
-        if url.ends_with("/"):
-            url = url.trim_suffix("/")
-        if not url.ends_with("/chat/completions"):
-            url += "/chat/completions"
+        agent_request_headers.append("Authorization: Bearer " + agent_api_key)
+        agent_request_headers.append("HTTP-Referer: https://engine.regen-engine.workers.dev")
+        agent_request_headers.append("X-Title: ReGen Engine Ziyu")
     busy = true
     apply_button.disabled = true
     _update_production_controls()
     _set_status(("Cloud model " if cloud_mode else "Local model ") + model_edit.text.strip_edges() + " is planning the next production milestone...")
     transcript.append_text("\n\n[b]You[/b]\n" + task.c_escape())
-    var error := http.request(url, headers, HTTPClient.METHOD_POST, JSON.stringify(payload))
-    if error != OK:
-        busy = false
-        _set_status("Could not reach the local model runtime. Check that it is running.")
-        if mode.begins_with("production_"):
-            _pause_production_autopilot("Autopilot paused because the local model could not be reached.")
-        _update_production_controls()
+    _send_agent_request()
 
 func _continue_production() -> void:
     _submit("production_continue")
@@ -1023,6 +1013,157 @@ func _is_allowed_path(path: String) -> bool:
             return false
     var extension := "." + relative.get_extension()
     return extension in ALLOWED_EXTENSIONS
+
+func _send_agent_request() -> void:
+    var payload := {
+        "model": model_edit.text.strip_edges(),
+        "temperature": 0.2,
+        "max_tokens": 16000,
+        "messages": agent_messages
+    }
+    if agent_cloud_mode and agent_tool_call_count < MAX_AGENT_TOOL_CALLS:
+        payload["tools"] = _build_agent_tool_specs()
+        payload["tool_choice"] = "auto"
+    var request_error := http.request(agent_request_url, agent_request_headers, HTTPClient.METHOD_POST, JSON.stringify(payload))
+    if request_error != OK:
+        busy = false
+        _set_status("Could not start the AI request (error " + str(request_error) + "). Check the provider connection.")
+        if active_mode.begins_with("production_"):
+            _pause_production_autopilot("Autopilot paused because the AI request could not be started.")
+        _update_production_controls()
+
+
+func _build_agent_tool_specs() -> Array:
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": "list_project_files",
+                "description": "List relevant text files in the current Godot project. Read-only.",
+                "parameters": {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 100}}, "required": []}
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "read_project_file",
+                "description": "Read one allowed text file from the current Godot project. Read-only.",
+                "parameters": {"type": "object", "properties": {"path": {"type": "string", "description": "Project-relative path such as scenes/main.tscn"}}, "required": ["path"]}
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "search_project_text",
+                "description": "Search project text files for a symbol, node name, resource path or setting. Read-only.",
+                "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "inspect_active_scene",
+                "description": "Inspect the currently open scene tree in the editor. Read-only.",
+                "parameters": {"type": "object", "properties": {}, "required": []}
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "inspect_project_settings",
+                "description": "Read project name, main scene, autoloads and configured input actions. Read-only.",
+                "parameters": {"type": "object", "properties": {}, "required": []}
+            }
+        }
+    ]
+
+
+func _execute_agent_tool(tool_name: String, arguments: Dictionary) -> Dictionary:
+    match tool_name:
+        "list_project_files":
+            var files: Array[String] = []
+            _scan_context("res://", files)
+            var limit := clampi(int(arguments.get("limit", 80)), 1, 100)
+            var output: Array[String] = []
+            for project_path in files.slice(0, limit):
+                output.append(project_path.trim_prefix("res://"))
+            return {"ok": true, "count": output.size(), "files": output}
+        "read_project_file":
+            var raw_path := str(arguments.get("path", "")).strip_edges()
+            var resource_path := raw_path if raw_path.begins_with("res://") else "res://" + raw_path
+            if not _is_allowed_path(resource_path):
+                return {"ok": false, "error": "Path is outside the allowed project text-file scope."}
+            var file := FileAccess.open(resource_path, FileAccess.READ)
+            if file == null:
+                return {"ok": false, "error": "File does not exist or cannot be read."}
+            if file.get_length() > 32000:
+                file.close()
+                return {"ok": false, "error": "File exceeds the 32 KiB per-read limit."}
+            var content := file.get_as_text()
+            file.close()
+            return {"ok": true, "path": resource_path.trim_prefix("res://"), "content": content}
+        "search_project_text":
+            var query := str(arguments.get("query", "")).strip_edges()
+            if query.length() < 2:
+                return {"ok": false, "error": "Search query must contain at least two characters."}
+            var files: Array[String] = []
+            _scan_context("res://", files)
+            var matches: Array[Dictionary] = []
+            var needle := query.to_lower()
+            for project_path in files:
+                if matches.size() >= 20:
+                    break
+                var file := FileAccess.open(project_path, FileAccess.READ)
+                if file == null:
+                    continue
+                if file.get_length() > 128000:
+                    file.close()
+                    continue
+                var content := file.get_as_text()
+                file.close()
+                var position := content.to_lower().find(needle)
+                if position >= 0:
+                    var start := maxi(0, position - 240)
+                    var finish := mini(content.length(), position + query.length() + 480)
+                    matches.append({"path": project_path.trim_prefix("res://"), "snippet": content.substr(start, finish - start)})
+            return {"ok": true, "query": query, "matches": matches}
+        "inspect_active_scene":
+            var scene_root := EditorInterface.get_edited_scene_root()
+            if scene_root == null:
+                return {"ok": false, "error": "No scene is currently open."}
+            var nodes: Array[Dictionary] = []
+            _append_agent_scene_nodes(scene_root, "", nodes, 0)
+            return {"ok": true, "scene": scene_root.scene_file_path, "root": scene_root.name, "node_count": nodes.size(), "nodes": nodes}
+        "inspect_project_settings":
+            var config := ConfigFile.new()
+            var error := config.load("res://project.godot")
+            if error != OK:
+                return {"ok": false, "error": "Could not load project.godot (error " + str(error) + ")."}
+            var autoloads: Dictionary = {}
+            for key in config.get_section_keys("autoload"):
+                autoloads[key] = config.get_value("autoload", key)
+            var input_actions: Array[String] = []
+            for key in config.get_section_keys("input"):
+                input_actions.append(key)
+            return {
+                "ok": true,
+                "project_name": config.get_value("application", "config/name", "Unnamed"),
+                "main_scene": config.get_value("application", "run/main_scene", ""),
+                "autoloads": autoloads,
+                "input_actions": input_actions
+            }
+        _:
+            return {"ok": false, "error": "Tool is not available in this ReGen agent."}
+
+
+func _append_agent_scene_nodes(node: Node, parent_path: String, output: Array[Dictionary], depth: int) -> void:
+    if output.size() >= 160 or depth > 12:
+        return
+    var node_path := node.name if parent_path.is_empty() else parent_path + "/" + str(node.name)
+    output.append({"path": node_path, "type": node.get_class(), "children": node.get_child_count()})
+    for child in node.get_children():
+        _append_agent_scene_nodes(child, node_path, output, depth + 1)
+
 
 func _on_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
     busy = false
