@@ -5,7 +5,7 @@ ReGen may ship with a local inference runtime and one compact quantized model. T
 
 ## Package layout
 - Desktop runtime: `user://regen_ai/runtime/llama-server[.exe]`.
-- Android runtime: native library packaged per ABI; it must be built from pinned llama.cpp sources and tested on-device before being advertised as supported.
+- Android runtime: arm64 native server is compiled from pinned llama.cpp sources and packaged as `lib/arm64-v8a/libregen_llama_server.so`; CI verifies the library is inside the APK. Device-level startup/inference tests remain required.
 - Model: `user://regen_ai/models/regen-default.gguf`.
 - Model metadata: `user://regen_ai/models/regen-default.json` with model ID, quantization, parameter count, context limit, SHA-256, source URL, license URL, and minimum RAM/storage guidance.
 
@@ -29,4 +29,4 @@ ReGen may ship with a local inference runtime and one compact quantized model. T
 - Keep the model optional in app bundles when platform store size limits or ABI splits make a single universal package impractical.
 
 ## Current implementation boundary
-The editor addon can import a local GGUF file, validate its magic header, copy it in a background thread, and verify an optional SHA-256 while preserving an existing model on replacement. The runtime manager has desktop process launching and an Android Java bridge hook. However, this repository snapshot does not yet contain a built llama.cpp runtime binary for desktop or Android, so a fresh build cannot run inference until the platform runtime is compiled and packaged. The Android bridge must not be considered production-ready until a real native runtime is linked, installed, and smoke-tested on target devices.
+The editor addon can import a local GGUF file, validate its magic header, copy it in a background thread, and verify an optional SHA-256 while preserving an existing model on replacement. The runtime manager has desktop process launching and an Android Java bridge. Android CI compiles and packages the pinned llama.cpp server; the APK build must pass before a release can be distributed. Desktop users can install a compatible `llama-server` executable through the dock, which checks the binary format and executable permissions. A GGUF model remains a separate user-selected install. Android device-level launch, memory and inference tests are still required.
