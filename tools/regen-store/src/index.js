@@ -138,6 +138,7 @@ async function route(request, env) {
     if (type === "0") conditions.push("a.asset_type != 'template'");
     if (kind === "plugin") conditions.push("a.item_kind = 'plugin'");
     if (kind === "asset") conditions.push("a.item_kind = 'asset' AND a.asset_type != 'template'");
+    if (kind === "template") conditions.push("a.asset_type = 'template'");
     if (category) {
       conditions.push("lower(a.category) = lower(?)");
       params.push(category);
