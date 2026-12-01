@@ -320,6 +320,7 @@ func _start_local_ai() -> void:
     local_ready = false
     var result: Dictionary = local_runtime.start()
     if not result.get("ok", false):
+        pending_mode_after_local_ready = ""
         _set_status(str(result.get("error", "Local runtime unavailable.")))
         return
     _set_status("Starting local model. Waiting for readiness...")
@@ -479,6 +480,9 @@ func _on_store_search_completed(result: int, response_code: int, _headers: Packe
 func _submit(mode: String) -> void:
     if busy:
         return
+    if mode.begins_with("production_") and production_store_pending:
+        _set_status("ReGen AI is waiting for Store search results before the next production batch.")
+        return
     var task := prompt_edit.text.strip_edges()
     if mode == "production_continue":
         if not production_active or production_complete or production_goal.is_empty():
@@ -576,6 +580,36 @@ func _advance_production_stage() -> void:
         production_active = true
     _persist_production_state()
     _update_production_controls()
+
+
+func _pause_production_autopilot(message: String) -> void:
+    if is_instance_valid(production_autopilot_checkbox):
+        production_autopilot_checkbox.button_pressed = false
+    production_continue_queued = false
+    _set_status(message)
+
+
+func _maybe_continue_production() -> void:
+    if not is_instance_valid(production_autopilot_checkbox) or not production_autopilot_checkbox.button_pressed:
+        return
+    if not production_active or production_complete or busy or production_store_pending or not pending_files.is_empty():
+        return
+    if production_batches_this_session >= MAX_AUTOPILOT_BATCHES:
+        _pause_production_autopilot("Autopilot paused at its 48-batch safety limit. Review the generated project before continuing.")
+        return
+    if production_continue_queued:
+        return
+    production_continue_queued = true
+    call_deferred("_resume_production_autopilot")
+
+
+func _resume_production_autopilot() -> void:
+    production_continue_queued = false
+    await get_tree().create_timer(0.35).timeout
+    if not is_instance_valid(production_autopilot_checkbox) or not production_autopilot_checkbox.button_pressed:
+        return
+    if production_active and not production_complete and not busy and not production_store_pending and pending_files.is_empty():
+        _continue_production()
 
 
 func _update_production_controls() -> void:
@@ -696,24 +730,41 @@ func _is_allowed_path(path: String) -> bool:
 func _on_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
     busy = false
     if result != HTTPRequest.RESULT_SUCCESS:
-        _set_status("Network request failed. Check endpoint, internet and TLS.")
+        if active_mode.begins_with("production_"):
+            _pause_production_autopilot("Autopilot paused because the local AI request failed.")
+        else:
+            _set_status("Network request failed. Check endpoint, internet and TLS.")
         return
     var response: Variant = JSON.parse_string(body.get_string_from_utf8())
     if response_code < 200 or response_code >= 300:
         var message := "Provider returned HTTP " + str(response_code)
         if response is Dictionary:
             message += ": " + str(response.get("error", {}).get("message", "request rejected"))
-        _set_status(message)
+        if active_mode.begins_with("production_"):
+            _pause_production_autopilot(message)
+        else:
+            _set_status(message)
         return
     if not response is Dictionary or not response.has("choices") or response.choices.is_empty():
-        _set_status("Provider response format is not chat-completions compatible.")
+        if active_mode.begins_with("production_"):
+            _pause_production_autopilot("Autopilot paused: the local runtime returned an unsupported response format.")
+        else:
+            _set_status("Provider response format is not chat-completions compatible.")
         return
     var message: Dictionary = response.choices[0].get("message", {})
     var content := str(message.get("content", "")).strip_edges()
     var parsed: Variant = JSON.parse_string(content)
+    if not parsed is Dictionary:
+        var json_start := content.find("{")
+        var json_end := content.rfind("}")
+        if json_start >= 0 and json_end > json_start:
+            parsed = JSON.parse_string(content.substr(json_start, json_end - json_start + 1))
     if not parsed is Dictionary or not parsed.get("files", []) is Array:
         preview_edit.text = content
-        _set_status("Agent response was not valid patch JSON. Nothing changed.")
+        if active_mode.begins_with("production_"):
+            _pause_production_autopilot("Autopilot paused: the local model did not return valid project-patch JSON.")
+        else:
+            _set_status("Agent response was not valid patch JSON. Nothing changed.")
         return
     pending_summary = str(parsed.get("summary", "Proposed project update"))
     if active_mode.begins_with("production_"):
@@ -730,19 +781,28 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
     for item in parsed.get("files", []):
         if not item is Dictionary or not item.get("content", null) is String:
             pending_files.clear()
-            _set_status("Invalid file entry. Nothing changed.")
+            if active_mode.begins_with("production_"):
+                _pause_production_autopilot("Autopilot paused: the model returned an invalid project file entry.")
+            else:
+                _set_status("Invalid file entry. Nothing changed.")
             return
         var path := str(item.get("path", ""))
         var file_content := str(item.content)
         total_bytes += file_content.to_utf8_buffer().size()
         if not _is_allowed_path("res://" + path) or path.contains("/") and path.split("/").has("..") or total_bytes > MAX_PATCH_BYTES:
             pending_files.clear()
-            _set_status("Patch contains a forbidden path or exceeds size limits.")
+            if active_mode.begins_with("production_"):
+                _pause_production_autopilot("Autopilot paused: a proposed file path or patch size failed the safety checks.")
+            else:
+                _set_status("Patch contains a forbidden path or exceeds size limits.")
             return
         pending_files.append({"path": path, "content": file_content})
         if pending_files.size() > MAX_PATCH_FILES:
             pending_files.clear()
-            _set_status("Patch exceeds the 16-file limit.")
+            if active_mode.begins_with("production_"):
+                _pause_production_autopilot("Autopilot paused: the proposed patch exceeded the 16-file batch limit.")
+            else:
+                _set_status("Patch exceeds the 16-file limit.")
             return
     var next_steps: Array = []
     var next_steps_value: Variant = parsed.get("next_steps", [])
@@ -785,7 +845,16 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
     _update_production_controls()
     if not asset_requests.is_empty():
         _queue_store_asset_requests(asset_requests)
-
+    else:
+        production_store_pending = false
+    if active_mode.begins_with("production_") and is_instance_valid(production_autopilot_checkbox) and production_autopilot_checkbox.button_pressed:
+        if not pending_files.is_empty():
+            _apply_pending_files()
+        elif pending_production_stage_complete or not asset_requests.is_empty():
+            _maybe_continue_production()
+        else:
+            _pause_production_autopilot("Autopilot paused: the model proposed no files and did not complete this milestone. Refine the request or switch to manual review.")
+    
 func _confirm_apply() -> void:
     if pending_files.is_empty():
         return
@@ -802,7 +871,7 @@ func _confirm_apply() -> void:
     add_child(dialog)
     dialog.popup_centered(Vector2i(560, 420))
 
-func _apply_pending_files(dialog: ConfirmationDialog) -> void:
+func _apply_pending_files(dialog: ConfirmationDialog = null) -> void:
     var timestamp := str(Time.get_unix_time_from_system())
     var applied := 0
     for item in pending_files:
@@ -830,7 +899,8 @@ func _apply_pending_files(dialog: ConfirmationDialog) -> void:
         output.store_string(str(item.content))
         output.close()
         applied += 1
-    dialog.queue_free()
+    if is_instance_valid(dialog):
+        dialog.queue_free()
     if applied > 0:
         EditorInterface.get_resource_filesystem().scan()
     var expected_files := pending_files.size()
@@ -849,9 +919,13 @@ func _apply_pending_files(dialog: ConfirmationDialog) -> void:
             _set_status("Patch applied. Continue the current milestone: " + production_stage)
     else:
         _set_status("Applied " + str(applied) + " of " + str(expected_files) + " files.")
+        if active_mode.begins_with("production_") and is_instance_valid(production_autopilot_checkbox) and production_autopilot_checkbox.button_pressed:
+            _pause_production_autopilot("Autopilot paused because only part of the file batch could be written.")
     pending_files.clear()
     apply_button.disabled = true
     _update_production_controls()
+    if active_mode.begins_with("production_"):
+        _maybe_continue_production()
 
 func _set_status(message: String) -> void:
     if is_instance_valid(status_label):
