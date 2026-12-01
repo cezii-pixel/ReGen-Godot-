@@ -1002,7 +1002,7 @@ Communicate clearly in the user's language, defaulting to Indonesian. For user-f
 Inspect the bounded project snapshot and preserve existing conventions. Work in small, connected, testable batches.
 Generate real GDScript/C#, .tscn/.tres resources, shaders, procedural 3D geometry, AnimationPlayer/AnimationTree data, particles and code-driven audio where feasible. Never describe a placeholder as finished or claim binary art/audio files that do not exist.
 When building a complete game, start with a playable vertical slice, then follow the eight production milestones. Keep systems connected, mobile-aware and testable.
-In cloud mode, use the available read-only project tools when the supplied snapshot is insufficient: inspect the active scene tree and node properties, project settings, project files, imported assets by category, and safe resource metadata; read exact files or search symbols when needed. Use list_project_assets to discover existing models, textures, audio, scenes, materials, shaders and fonts before requesting replacements. Use inspect_resource for metadata and inspect_node_properties for transforms, physics, camera, mesh and animation state. Gather only relevant details, then return the requested complete patch JSON. Tool calls cannot write files or run commands; all edits must be returned in the reviewed files array. Never request or expose secrets. Never generate shell scripts, executable binaries, editor settings or files outside the project. You may update project.godot for game settings (main scene, input actions, display, rendering and application metadata), but preserve the enabled ReGen AI editor plugin and unrelated settings. Never put credentials or signing secrets in project.godot or export_presets.cfg.
+In cloud mode, use the available read-only project tools when the supplied snapshot is insufficient: inspect the active scene tree and node properties, project settings, runtime environment, project files, imported assets by category, safe resource metadata, and current project parse/load diagnostics; read exact files or search symbols when needed. Run validate_project_resources when diagnosing existing project health. Treat its result as a baseline only: never claim a proposed patch passed validation before it is applied and checked by Godot. Use list_project_assets to discover existing models, textures, audio, scenes, materials, shaders and fonts before requesting replacements. Use inspect_resource for metadata and inspect_node_properties for transforms, physics, camera, mesh and animation state. Gather only relevant details, then return the requested complete patch JSON. Tool calls cannot write files or run commands; all edits must be returned in the reviewed files array. Never request or expose secrets. Never generate shell scripts, executable binaries, editor settings or files outside the project. You may update project.godot for game settings (main scene, input actions, display, rendering and application metadata), but preserve the enabled ReGen AI editor plugin and unrelated settings. Never put credentials or signing secrets in project.godot or export_presets.cfg.
 """ + mode_instruction + production_instruction + """
 Return ONLY one valid JSON object:
 {"summary":"short result","stage_complete":false,"files":[{"path":"scripts/example.gd","content":"complete UTF-8 file content"}],"asset_requests":[{"kind":"asset, plugin or template","category":"Store category","query":"search phrase","reason":"why needed"}],"quality_gates":["specific verifiable checks"],"next_steps":["specific next action"]}
@@ -1174,6 +1174,22 @@ func _build_agent_tool_specs() -> Array:
         {
             "type": "function",
             "function": {
+                "name": "validate_project_resources",
+                "description": "Run a read-only Godot parse/load validation over supported project scripts, scenes, resources, shaders and config files. Use this to establish the current project baseline; it does not validate un-applied proposed patches.",
+                "parameters": {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 120}}, "required": []}
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "inspect_runtime_environment",
+                "description": "Read the current Godot version, platform, display backend, renderer, project name and active scene. Read-only.",
+                "parameters": {"type": "object", "properties": {}, "required": []}
+            }
+        },
+        {
+            "type": "function",
+            "function": {
                 "name": "inspect_node_properties",
                 "description": "Inspect common transform, visibility, physics, camera, mesh and animation properties of a node in the active scene. Read-only.",
                 "parameters": {"type": "object", "properties": {"path": {"type": "string", "description": "Node path relative to the active scene root, for example Player/Camera3D. Use . for the root."}}, "required": ["path"]}
@@ -1272,6 +1288,21 @@ func _execute_agent_tool(tool_name: String, arguments: Dictionary) -> Dictionary
                 "autoloads": autoloads,
                 "input_actions": input_actions
             }
+        "validate_project_resources":
+            var validation_limit := clampi(int(arguments.get("limit", 120)), 1, 120)
+            return _run_agent_project_validation(validation_limit)
+        "inspect_runtime_environment":
+            var version_info: Dictionary = Engine.get_version_info()
+            var active_root := EditorInterface.get_edited_scene_root()
+            return {
+                "ok": true,
+                "godot_version": str(version_info.get("string", version_info.get("major", "unknown"))),
+                "platform": OS.get_name(),
+                "display_backend": DisplayServer.get_name(),
+                "renderer": str(ProjectSettings.get_setting("rendering/renderer/rendering_method", "unknown")),
+                "project_name": str(ProjectSettings.get_setting("application/config/name", "Unnamed")),
+                "active_scene": active_root.scene_file_path if active_root != null else ""
+            }
         "inspect_node_properties":
             var scene_root := EditorInterface.get_edited_scene_root()
             if scene_root == null:
@@ -1334,6 +1365,49 @@ func _execute_agent_tool(tool_name: String, arguments: Dictionary) -> Dictionary
             return {"ok": true, "path": resource_path.trim_prefix("res://"), "resource_type": inspected_resource.get_class(), "properties": resource_values}
         _:
             return {"ok": false, "error": "Tool is not available in this ReGen agent."}
+
+
+func _run_agent_project_validation(limit: int) -> Dictionary:
+    var paths: Array[String] = []
+    _scan_context("res://", paths)
+    var checked := 0
+    var diagnostics: Array[String] = []
+    var truncated := false
+    var supported_extensions := [".gd", ".tscn", ".tres", ".gdshader", ".gdshaderinc", ".cfg"]
+    for project_path in paths:
+        var extension := "." + project_path.get_extension().to_lower()
+        var is_project_config := project_path == "res://project.godot"
+        if not is_project_config and extension not in supported_extensions:
+            continue
+        if checked >= limit:
+            truncated = true
+            break
+        checked += 1
+        if is_project_config or extension == ".cfg":
+            var config := ConfigFile.new()
+            var config_error := config.load(project_path)
+            if config_error != OK:
+                diagnostics.append(project_path.trim_prefix("res://") + ": configuration parse failed (error " + str(config_error) + ").")
+            elif is_project_config:
+                var enabled_plugins: PackedStringArray = config.get_value("editor_plugins", "enabled", PackedStringArray())
+                if not enabled_plugins.has("res://addons/regen_ai/plugin.cfg"):
+                    diagnostics.append("project.godot: the ReGen AI editor plugin is not listed as enabled.")
+            continue
+        var loaded: Resource = ResourceLoader.load(project_path, "", ResourceLoader.CACHE_MODE_IGNORE)
+        if loaded == null:
+            diagnostics.append(project_path.trim_prefix("res://") + ": Godot could not parse or load this resource.")
+        elif extension == ".tscn" and not loaded is PackedScene:
+            diagnostics.append(project_path.trim_prefix("res://") + ": scene did not load as a PackedScene.")
+        if diagnostics.size() >= 40:
+            break
+    return {
+        "ok": diagnostics.is_empty(),
+        "checked_files": checked,
+        "diagnostic_count": diagnostics.size(),
+        "diagnostics": diagnostics.slice(0, 30),
+        "truncated": truncated,
+        "note": "This validates the current on-disk project baseline. Proposed file patches must be applied and validated separately."
+    }
 
 
 func _is_inspectable_resource_path(path: String) -> bool:
