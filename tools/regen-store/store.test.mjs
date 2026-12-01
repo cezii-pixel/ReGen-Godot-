@@ -82,7 +82,7 @@ test("asset search excludes plugin and template listings", async () => {
   const { response, calls } = await request("/api/v1/search/query?query=mesh&kind=asset&category=3D", asset);
   assert.equal(response.status, 200);
   const payload = await response.json();
-  assert.equal(payload.hits[0].asset.kind, "template");
+  assert.equal(payload.hits[0].asset.kind, "asset");
   const query = calls.find((call) => call.sql.includes("SELECT COUNT(*)"));
   assert.match(query.sql, /a\.item_kind = 'asset' AND a\.asset_type != 'template'/);
 });
@@ -92,7 +92,7 @@ test("template search uses the template asset type", async () => {
   const { response, calls } = await request("/api/v1/search/query?query=mesh&kind=template", template);
   assert.equal(response.status, 200);
   const payload = await response.json();
-  assert.equal(payload.hits[0].asset.kind, "asset");
+  assert.equal(payload.hits[0].asset.kind, "template");
   const query = calls.find((call) => call.sql.includes("SELECT COUNT(*)"));
   assert.match(query.sql, /a\.asset_type = 'template'/);
 });
@@ -111,5 +111,5 @@ test("Store category navigation preserves the selected plugin filter", async () 
   const html = await response.text();
   assert.match(html, /Plugins/);
   assert.match(html, /\?category=3D&amp;kind=plugin/);
-  assert.match(html, /Plugin details/);
+  assert.match(html, /class="asset-kind">Plugin</);
 });
