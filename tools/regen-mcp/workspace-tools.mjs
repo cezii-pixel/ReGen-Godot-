@@ -52,7 +52,7 @@ export async function searchWorkspace({ workspaceRoot, query, path: relativePath
     if (bytes.includes(0)) continue;
     const content = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
     scanned += 1;
-    const lines = content.split(/\\r?\\n/);
+    const lines = content.split(/\r?\n/);
     for (let index = 0; index < lines.length; index += 1) {
       const line = caseSensitive ? lines[index] : lines[index].toLowerCase();
       const column = line.indexOf(needle);
@@ -79,14 +79,14 @@ export async function inspectWorkspace({ workspaceRoot }) {
     if (stat.isFile() && !stat.isSymbolicLink() && stat.size <= 1024 * 1024) {
       const text = await readFile(projectPath, "utf8");
       const get = (key) => {
-        const match = text.match(new RegExp("^" + key.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&") + "\\s*=\\s*(.+)$", "m"));
+        const match = text.match(new RegExp("^" + key.replace(/[.*+?^${}()|[\\]\\]/g, "\\$&") + "\\s*=\\s*(.+)$", "m"));
         return match ? match[1].trim().replace(/^["']|["']$/g, "") : "";
       };
       project.name = get("config/name") || project.name;
       project.main_scene = get("run/main_scene");
       project.renderer = get("rendering/renderer/rendering_method");
-      project.autoloads = [...text.matchAll(/^([^#\\n]+)="\\*res:\/\/([^"]+)"/gm)].map(match => match[1].trim()).slice(0, 40);
-      project.input_actions = [...text.matchAll(/^([^#\\n]+)=\\{/gm)].map(match => match[1].trim()).filter(key => key.startsWith("input/")).slice(0, 80);
+      project.autoloads = [...text.matchAll(/^([^#\n]+)="\*res:\/\/([^"]+)"/gm)].map(match => match[1].trim()).slice(0, 40);
+      project.input_actions = [...text.matchAll(/^([^#\n]+)=\{/gm)].map(match => match[1].trim()).filter(key => key.startsWith("input/")).slice(0, 80);
     }
   } catch {}
   return { project, file_count: listing.files.length, directory_count: listing.directories, extension_counts: counts, sample_files: listing.files.slice(0, 100), truncated: listing.truncated };
