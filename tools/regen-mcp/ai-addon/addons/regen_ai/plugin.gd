@@ -28,6 +28,7 @@ const ALLOWED_EXTENSIONS := [".gd", ".tscn", ".tres", ".gdshader", ".gdshaderinc
 var local_runtime: LocalRuntime
 var model_manager: ModelManager
 var model_dialog: FileDialog
+var runtime_dialog: FileDialog
 var http: HTTPRequest
 var store_http: HTTPRequest
 var store_query_edit: LineEdit
@@ -149,6 +150,11 @@ func _build_panel() -> Control:
     install_model_button.text = "Install GGUF model"
     install_model_button.pressed.connect(_open_model_picker)
     model_row.add_child(install_model_button)
+    if OS.get_name() != "Android":
+        var runtime_button := Button.new()
+        runtime_button.text = "Install llama-server"
+        runtime_button.pressed.connect(_open_runtime_picker)
+        model_row.add_child(runtime_button)
     var save_button := Button.new()
     save_button.text = "Start local AI"
     save_button.pressed.connect(_start_local_ai)
@@ -194,6 +200,12 @@ func _build_panel() -> Control:
     model_dialog.add_filter("*.gguf", "GGUF model")
     model_dialog.file_selected.connect(_on_model_selected)
     root.add_child(model_dialog)
+    runtime_dialog = FileDialog.new()
+    runtime_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+    runtime_dialog.access = FileDialog.ACCESS_FILESYSTEM
+    runtime_dialog.add_filter("*", "llama-server executable")
+    runtime_dialog.file_selected.connect(_on_runtime_selected)
+    root.add_child(runtime_dialog)
 
     var save_row := HBoxContainer.new()
     status_label = Label.new()
@@ -269,6 +281,81 @@ func _build_panel() -> Control:
 func _open_model_picker() -> void:
     if model_dialog != null:
         model_dialog.popup_centered_ratio(0.82)
+
+
+func _open_runtime_picker() -> void:
+    if runtime_dialog != null and OS.get_name() != "Android":
+        runtime_dialog.popup_centered_ratio(0.82)
+
+
+func _on_runtime_selected(source_path: String) -> void:
+    if local_runtime.is_running():
+        local_runtime.stop()
+        local_ready = false
+    var source := FileAccess.open(source_path, FileAccess.READ)
+    if source == null:
+        _set_status("Cannot read the selected llama-server executable.")
+        return
+    var total := source.get_length()
+    if total < 1024 or total > 256 * 1024 * 1024:
+        source.close()
+        _set_status("llama-server executable must be between 1 KiB and 256 MiB.")
+        return
+    var header := source.get_buffer(4)
+    var is_elf := header == PackedByteArray([0x7f, 0x45, 0x4c, 0x46])
+    var is_windows := header.size() >= 2 and header[0] == 0x4d and header[1] == 0x5a
+    var is_macho := header == PackedByteArray([0xcf, 0xfa, 0xed, 0xfe]) or header == PackedByteArray([0xfe, 0xed, 0xfa, 0xcf]) or header == PackedByteArray([0xca, 0xfe, 0xba, 0xbe])
+    source.close()
+    if OS.get_name() == "Windows" and not is_windows:
+        _set_status("Selected file is not a Windows executable.")
+        return
+    if OS.get_name() == "Linux" and not is_elf:
+        _set_status("Selected file is not a Linux ELF executable.")
+        return
+    if OS.get_name() == "macOS" and not is_macho:
+        _set_status("Selected file is not a macOS Mach-O executable.")
+        return
+    var directory := ProjectSettings.globalize_path("user://regen_ai/runtime")
+    var directory_error := DirAccess.make_dir_recursive_absolute(directory)
+    if directory_error != OK and directory_error != ERR_ALREADY_EXISTS:
+        _set_status("Could not create the local runtime directory.")
+        return
+    var destination_path := LocalRuntime.default_runtime_path()
+    var input := FileAccess.open(source_path, FileAccess.READ)
+    var output := FileAccess.open(destination_path + ".installing", FileAccess.WRITE)
+    if input == null or output == null:
+        if is_instance_valid(input):
+            input.close()
+        if is_instance_valid(output):
+            output.close()
+        _set_status("Could not open the runtime installer files.")
+        return
+    var copied := 0
+    while input.get_position() < total:
+        var chunk := input.get_buffer(mini(1024 * 1024, total - input.get_position()))
+        if chunk.is_empty():
+            break
+        output.store_buffer(chunk)
+        copied += chunk.size()
+    var copy_error := output.get_error()
+    input.close()
+    output.close()
+    if copied != total or copy_error != OK:
+        DirAccess.remove_absolute(destination_path + ".installing")
+        _set_status("Runtime copy failed. The incomplete executable was discarded.")
+        return
+    var rename_error := DirAccess.rename_absolute(destination_path + ".installing", destination_path)
+    if rename_error != OK:
+        DirAccess.remove_absolute(destination_path + ".installing")
+        _set_status("Could not install llama-server in the runtime directory.")
+        return
+    if OS.get_name() != "Windows":
+        var permissions_error := FileAccess.set_unix_permissions(destination_path, 493)
+        if permissions_error != OK:
+            DirAccess.remove_absolute(destination_path)
+            _set_status("Could not set executable permissions on llama-server.")
+            return
+    _set_status("llama-server installed. Select a GGUF model, then start local AI.")
 
 
 func _on_model_selected(path: String) -> void:
