@@ -192,8 +192,9 @@ func _build_panel() -> Control:
     save_button.pressed.connect(_connect_selected_provider)
     model_row.add_child(save_button)
     provider_test_button = Button.new()
-    provider_test_button.text = "Test cloud connection"
+    provider_test_button.text = "Test cloud inference"
     provider_test_button.pressed.connect(_test_cloud_connection)
+    provider_test_button.tooltip_text = "Sends a minimal inference request. Provider usage charges may apply."
     model_row.add_child(provider_test_button)
     root.add_child(model_row)
 
@@ -489,18 +490,28 @@ func _test_cloud_connection() -> void:
     if not _save_config():
         return
     var url := endpoint_edit.text.strip_edges().trim_suffix("/")
-    if not url.ends_with("/models"):
-        url += "/models"
+    if not url.ends_with("/chat/completions"):
+        url += "/chat/completions"
     var headers := PackedStringArray([
+        "Content-Type: application/json",
         "Authorization: Bearer " + key,
         "HTTP-Referer: https://engine.regen-engine.workers.dev",
         "X-Title: ReGen Engine Ziyu"
     ])
+    var test_payload := {
+        "model": model_edit.text.strip_edges(),
+        "temperature": 0,
+        "max_tokens": 8,
+        "messages": [
+            {"role": "system", "content": "Reply with OK only."},
+            {"role": "user", "content": "Connection test."}
+        ]
+    }
     provider_test_busy = true
     if is_instance_valid(provider_test_button):
         provider_test_button.disabled = true
-    _set_status("Testing OpenRouter authentication and model catalog...")
-    var request_error := provider_test_http.request(url, headers)
+    _set_status("Sending a minimal inference test to the selected cloud model...")
+    var request_error := provider_test_http.request(url, headers, HTTPClient.METHOD_POST, JSON.stringify(test_payload))
     if request_error != OK:
         provider_test_busy = false
         if is_instance_valid(provider_test_button):
@@ -524,19 +535,16 @@ func _on_provider_test_completed(result: int, response_code: int, _headers: Pack
                 detail += ": " + str(error_value.get("message", "request rejected"))
         _set_status("OpenRouter connection failed: " + detail)
         return
-    if not response is Dictionary or not response.get("data", []) is Array:
-        _set_status("OpenRouter responded, but its model catalog format was unexpected.")
+    if not response is Dictionary or not response.has("choices") or not response.choices is Array or response.choices.is_empty():
+        _set_status("The provider accepted the request but returned no model completion.")
         return
-    var selected_model := model_edit.text.strip_edges()
-    var model_found := false
-    for item in response.data:
-        if item is Dictionary and str(item.get("id", "")) == selected_model:
-            model_found = true
-            break
-    if model_found:
-        _set_status("Connected to OpenRouter. Model is listed and ready: " + selected_model)
-    else:
-        _set_status("OpenRouter authentication succeeded, but this model ID was not found in the catalog: " + selected_model)
+    var message: Dictionary = response.choices[0].get("message", {})
+    var completion := str(message.get("content", "")).strip_edges()
+    if completion.is_empty():
+        _set_status("The model request completed, but the provider returned an empty response.")
+        return
+    local_ready = true
+    _set_status("Cloud inference verified: " + model_edit.text.strip_edges() + " (" + completion.substr(0, 32).c_escape() + ").")
 
 
 func _start_local_ai() -> void:
