@@ -41,7 +41,7 @@ func _complete_install(result: Dictionary) -> void:
 func _report_progress(copied: int, total: int) -> void:
 	install_progress.emit(copied, total)
 
-func _install_file(source_path: String, expected_sha256: String = "") -> Dictionary:
+func _install_file(source_path: String, expected_sha256: String = "", destination_path: String = MODEL_PATH) -> Dictionary:
 	if not source_path.to_lower().ends_with(".gguf"):
 		return {"ok": false, "error": "Choose a GGUF model file."}
 	var source := FileAccess.open(source_path, FileAccess.READ)
@@ -56,18 +56,19 @@ func _install_file(source_path: String, expected_sha256: String = "") -> Diction
 	if total < 1024 * 1024 or total > MAX_MODEL_BYTES:
 		source.close()
 		return {"ok": false, "error": "Model size must be between 1 MiB and 3 GiB."}
-	var directory_error := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(MODEL_DIR))
+	var destination_directory := destination_path.get_base_dir()
+	var directory_error := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(destination_directory))
 	if directory_error != OK and directory_error != ERR_ALREADY_EXISTS:
 		source.close()
 		return {"ok": false, "error": "Could not create the local model directory."}
-	var available_space := DirAccess.get_space_left(ProjectSettings.globalize_path(MODEL_DIR))
+	var available_space := DirAccess.get_space_left(ProjectSettings.globalize_path(destination_directory))
 	if available_space >= 0 and available_space < total + MIN_FREE_SPACE_RESERVE:
 		source.close()
 		return {
 			"ok": false,
 			"error": "Not enough free storage to install this GGUF safely. Required: about " + str(int(ceil(float(total + MIN_FREE_SPACE_RESERVE) / (1024.0 * 1024.0)))) + " MiB including a safety reserve."
 		}
-	var temporary_path := MODEL_PATH + ".installing"
+	var temporary_path := destination_path + ".installing"
 	var destination := FileAccess.open(temporary_path, FileAccess.WRITE)
 	if destination == null:
 		source.close()
@@ -112,10 +113,10 @@ func _install_file(source_path: String, expected_sha256: String = "") -> Diction
 	if not expected_sha256.is_empty() and digest != expected_sha256.to_lower():
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary_path))
 		return {"ok": false, "error": "Model checksum mismatch. The incomplete model was discarded."}
-	var final_absolute := ProjectSettings.globalize_path(MODEL_PATH)
+	var final_absolute := ProjectSettings.globalize_path(destination_path)
 	var temporary_absolute := ProjectSettings.globalize_path(temporary_path)
 	var previous_absolute := final_absolute + ".previous"
-	var had_previous := FileAccess.file_exists(MODEL_PATH)
+	var had_previous := FileAccess.file_exists(destination_path)
 	if FileAccess.file_exists(previous_absolute):
 		DirAccess.remove_absolute(previous_absolute)
 	if had_previous:
