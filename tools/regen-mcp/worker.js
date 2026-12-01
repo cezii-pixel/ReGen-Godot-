@@ -211,7 +211,7 @@ function capabilities() {
   return {
     implemented: [
       "MCP Streamable HTTP endpoint and one-time paired-device relay",
-      "Workspace-scoped file list and UTF-8 reads",
+      "Workspace-scoped file listing, UTF-8 reads, text search with file/line excerpts, and project metadata inspection",
       "Locally confirmed text writes, reviewed multi-file project scaffolding, and generated 2D/3D Godot starter projects",
       "Allowlisted HTTPS 3D model, animation, texture, and audio asset imports with local approval",
       "Allowlisted Godot CLI version, import, editor validation, headless smoke test, desktop debug/release export, Android APK export, Android AAB export, and structured validate/smoke diagnostics; exports require configured project presets and output paths",
