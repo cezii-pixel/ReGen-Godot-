@@ -860,7 +860,7 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
             _maybe_continue_production()
         else:
             _pause_production_autopilot("Autopilot paused: the model proposed no files and did not complete this milestone. Refine the request or switch to manual review.")
-    
+
 func _confirm_apply() -> void:
     if pending_files.is_empty():
         return
