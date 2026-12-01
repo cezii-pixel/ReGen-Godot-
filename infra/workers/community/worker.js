@@ -657,10 +657,23 @@ const COMMUNITY_ZIYU_TOOLS = [
 function validatePublicUrl(value) {
   let url;
   try { url = new URL(String(value)); } catch { throw new Error("That URL is invalid."); }
-  if (!["http:","https:"].includes(url.protocol) || url.username || url.password) throw new Error("Only public HTTP/HTTPS URLs are supported.");
-  const host = url.hostname.toLowerCase();
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host === "metadata.google.internal") throw new Error("Private and local network addresses are blocked.");
-  if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host) || host === "::1" || host.startsWith("fc") || host.startsWith("fd")) throw new Error("Private and local network addresses are blocked.");
+  if (!["http:","https:"].includes(url.protocol) || url.username || url.password) {
+    throw new Error("Only public HTTP/HTTPS URLs are supported.");
+  }
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  const normalizedIp = host.replace(/^\[|\]$/g, "");
+  const privateIpv4 = /^(10\.|127\.|0\.|169\.254\.|192\.168\.|192\.0\.0\.|192\.0\.2\.|198\.18\.|198\.19\.|198\.51\.100\.|203\.0\.113\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.)/;
+  const localName = host === "localhost" || host.endsWith(".localhost") ||
+    host.endsWith(".local") || host.endsWith(".internal") ||
+    host.endsWith(".lan") || host.endsWith(".home") ||
+    host === "metadata.google.internal";
+  const ipLiteral = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(normalizedIp) ||
+    normalizedIp.includes(":");
+  const privateIpv6 = normalizedIp === "::1" || normalizedIp.startsWith("fc") ||
+    normalizedIp.startsWith("fd") || normalizedIp.startsWith("fe80:");
+  if (localName || ipLiteral || privateIpv4.test(host) || privateIpv6) {
+    throw new Error("Private, local, and IP-literal addresses are blocked.");
+  }
   return url.toString();
 }
 async function browserMarkdown(env,url) {
