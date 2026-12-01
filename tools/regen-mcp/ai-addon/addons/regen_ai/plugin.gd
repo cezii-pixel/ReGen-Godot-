@@ -17,6 +17,7 @@ const PRODUCTION_STAGES := [
     "QA, regression fixes and Android export readiness"
 ]
 const STORE_CATEGORIES := ["3D", "2D", "Animation", "Audio", "Characters", "Environments", "Materials", "Shaders", "VFX", "UI", "AI", "Tools", "Gameplay", "Physics", "Networking", "Terrain", "Vegetation", "Fonts", "Editor Tools", "Importers", "Navigation", "Multiplayer", "Procedural Generation", "Particles", "Lighting", "World Building"]
+const PRODUCTION_MANIFEST_PATH := "docs/REGEN_PRODUCTION_MANIFEST.md"
 const MAX_AUTOPILOT_BATCHES := 48
 const MAX_CONTEXT_FILES := 18
 const MAX_CONTEXT_BYTES := 90000
@@ -650,7 +651,7 @@ Create original procedural meshes, modular environment pieces, materials, shader
 For audio, request licensed sound packages from the Store where useful; if unavailable, create a documented procedural/audio placeholder system and mark final authored audio as outstanding rather than pretending it exists.
 When Store packages are needed, list them in asset_requests with kind (plugin, asset or template), category, query and reason. Prefer plugins for editor/import/build tooling, and assets for runtime content such as models, textures, music and sound effects. ReGen only searches catalog metadata at this stage: a search result is not a downloaded, licensed, installed or imported package. Verify compatibility and license before use; if package delivery is unavailable, implement a safe procedural fallback and report the limitation.
 For free-to-play progression, use transparent unlock paths and direct cosmetic purchases only. Do not add loot boxes, gambling, or randomized paid rewards.
-Each milestone must preserve the project, contain meaningful connected and playable systems rather than TODO stubs, and name concrete quality gates. Include test scenes or test scripts for important mechanics where feasible. Keep a production manifest in the project describing implemented systems, Store dependencies (found / missing / installed), generated procedural assets, known gaps and next steps. Never mark a milestone complete while required files are missing, systems are disconnected, or a quality gate is unverified. Stage completion is not proof of a successful APK/AAB build.
+Each milestone must preserve the project, contain meaningful connected and playable systems rather than TODO stubs, and name concrete quality gates. Include test scenes or test scripts for important mechanics where feasible. Every production batch MUST create or update docs/REGEN_PRODUCTION_MANIFEST.md with a complete current snapshot of implemented systems, requested systems still missing, Store dependencies with explicit found/missing/installed states, generated procedural assets, binary assets still outstanding, known gaps, verification evidence and next steps. Never mark a milestone complete while the manifest is absent, required files are missing, systems are disconnected, or a quality gate is unverified. Stage completion is not proof of a successful APK/AAB build.
 """
     return """You are ReGen AI, a senior game engineering agent and production director embedded in the ReGen editor.
 You work across game design, Godot 4 GDScript/C#, 2D/3D scenes, shaders, gameplay systems, UI, procedural assets, animation resources, architecture and debugging.
@@ -666,6 +667,7 @@ Rules:
 - Paths must be relative, use forward slashes, and have one of: .gd .tscn .tres .gdshader .gdshaderinc .cs .json .cfg .md .txt
 - Do not use absolute paths, .., .git, .godot, project.godot, or hidden directories.
 - Include complete file contents, not diffs or placeholders.
+- Every production batch must include a complete updated docs/REGEN_PRODUCTION_MANIFEST.md file.
 - Do not use empty placeholder scripts or claim an unimplemented feature is complete.
 - asset_requests describe needs only; they are not proof of a download or installation. Use kind="plugin" for editor/build/import tooling and kind="asset" for runtime content. Use the Store category taxonomy exactly where possible (3D, 2D, Animation, Audio, Characters, Environments, Materials, Shaders, VFX, UI, AI, Tools, Gameplay, Physics, Networking, Terrain, Vegetation, Fonts, Editor Tools, Importers, Navigation, Multiplayer, Procedural Generation, Particles, Lighting, World Building).
 - For plan mode, files must be an empty array.
@@ -810,6 +812,22 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
             else:
                 _set_status("Patch exceeds the 16-file limit.")
             return
+    if active_mode.begins_with("production_"):
+        var has_manifest := false
+        for item in pending_files:
+            if str(item.get("path", "")) == PRODUCTION_MANIFEST_PATH:
+                has_manifest = true
+                break
+        if not has_manifest:
+            pending_production_stage_complete = false
+            _pause_production_autopilot("Autopilot paused: this batch omitted the required production manifest at " + PRODUCTION_MANIFEST_PATH + ".")
+        var quality_gates_value: Variant = parsed.get("quality_gates", [])
+        if pending_production_stage_complete and (not quality_gates_value is Array or quality_gates_value.is_empty()):
+            pending_production_stage_complete = false
+            _pause_production_autopilot("Autopilot paused: a completed milestone must include explicit quality gates.")
+        if pending_production_stage_complete and pending_files.is_empty():
+            pending_production_stage_complete = false
+            _pause_production_autopilot("Autopilot paused: the model cannot complete a milestone without a file batch that can be validated.")
     var next_steps: Array = []
     var next_steps_value: Variant = parsed.get("next_steps", [])
     if next_steps_value is Array:
@@ -842,9 +860,6 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
     if not next_steps.is_empty():
         preview += "\n\nNext steps:\n• " + "\n• ".join(PackedStringArray(next_steps).slice(0, 6))
     preview_edit.text = preview
-    if active_mode.begins_with("production_") and pending_files.is_empty() and pending_production_stage_complete:
-        _advance_production_stage()
-        preview_edit.text += "\n\nCheckpoint accepted. Next: " + (production_stage if production_active else "Generation stages complete")
     transcript.append_text("\n\n[b]ReGen AI[/b]\n" + pending_summary.c_escape())
     apply_button.disabled = pending_files.is_empty()
     _set_status("Plan ready." if pending_files.is_empty() else "Milestone ready for review.")
