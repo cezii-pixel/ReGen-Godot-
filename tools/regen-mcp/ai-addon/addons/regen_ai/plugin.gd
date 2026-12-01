@@ -931,23 +931,29 @@ func _confirm_apply() -> void:
     dialog.popup_centered(Vector2i(560, 420))
 
 func _apply_pending_files(dialog: ConfirmationDialog = null) -> void:
+    if busy or pending_files.is_empty():
+        return
     busy = true
     var timestamp := str(Time.get_unix_time_from_system()) + "-" + str(Time.get_ticks_usec())
-    var applied := 0
+    var applied_journal: Array[Dictionary] = []
+    var write_error := ""
     for item in pending_files:
         var relative := str(item.path)
         var destination := "res://" + relative
         var absolute := ProjectSettings.globalize_path(destination)
         var parent := absolute.get_base_dir()
-        if DirAccess.make_dir_recursive_absolute(parent) != OK:
-            _set_status("Could not create folder for " + relative)
+        var parent_error := DirAccess.make_dir_recursive_absolute(parent)
+        if parent_error != OK and parent_error != ERR_ALREADY_EXISTS:
+            write_error = "Could not create folder for " + relative
             break
-        if FileAccess.file_exists(destination):
-            var backup_path := "res://.regen-ai-backups/" + timestamp + "/" + relative
+        var existed := FileAccess.file_exists(destination)
+        var backup_path := ""
+        if existed:
+            backup_path = "res://.regen-ai-backups/" + timestamp + "/" + relative
             var backup_absolute := ProjectSettings.globalize_path(backup_path)
             var backup_directory_error := DirAccess.make_dir_recursive_absolute(backup_absolute.get_base_dir())
             if backup_directory_error != OK and backup_directory_error != ERR_ALREADY_EXISTS:
-                _set_status("Could not create a safe backup directory for " + relative + ". Original file was not overwritten.")
+                write_error = "Could not create a safe backup directory for " + relative + ". Original file was not overwritten."
                 break
             var old_file := FileAccess.open(destination, FileAccess.READ)
             var backup := FileAccess.open(backup_path, FileAccess.WRITE)
@@ -956,39 +962,81 @@ func _apply_pending_files(dialog: ConfirmationDialog = null) -> void:
                     old_file.close()
                 if is_instance_valid(backup):
                     backup.close()
-                _set_status("Could not back up " + relative + ". Original file was not overwritten.")
+                write_error = "Could not back up " + relative + ". Original file was not overwritten."
                 break
             backup.store_buffer(old_file.get_buffer(old_file.get_length()))
             var backup_error := backup.get_error()
             backup.close()
             old_file.close()
             if backup_error != OK:
-                _set_status("Backup failed for " + relative + ". Original file was not overwritten.")
+                write_error = "Backup failed for " + relative + ". Original file was not overwritten."
                 break
         var output := FileAccess.open(destination, FileAccess.WRITE)
         if output == null:
-            _set_status("Could not write " + relative)
+            write_error = "Could not write " + relative
             break
-        output.store_string(str(item.content))
+        var file_content := str(item.content)
+        output.store_string(file_content)
+        var output_error := output.get_error()
         output.close()
-        applied += 1
+        if output_error != OK or FileAccess.get_file_as_bytes(destination).size() != file_content.to_utf8_buffer().size():
+            write_error = "Write verification failed for " + relative
+            if existed:
+                var restore_source := FileAccess.open(backup_path, FileAccess.READ)
+                if restore_source != null:
+                    var restore_target := FileAccess.open(destination, FileAccess.WRITE)
+                    if restore_target != null:
+                        restore_target.store_buffer(restore_source.get_buffer(restore_source.get_length()))
+                        restore_target.close()
+                    restore_source.close()
+            else:
+                DirAccess.remove_absolute(absolute)
+            break
+        applied_journal.append({"path": destination, "backup": backup_path, "existed": existed})
+    var applied := applied_journal.size()
+    var expected_files := pending_files.size()
+    if applied < expected_files:
+        for journal_index in range(applied_journal.size() - 1, -1, -1):
+            var entry: Dictionary = applied_journal[journal_index]
+            var target_path := str(entry.path)
+            if bool(entry.existed):
+                var backup_file := FileAccess.open(str(entry.backup), FileAccess.READ)
+                var restore_file := FileAccess.open(target_path, FileAccess.WRITE)
+                if backup_file == null or restore_file == null:
+                    write_error += "\\nRollback could not restore " + target_path
+                    if is_instance_valid(backup_file):
+                        backup_file.close()
+                    if is_instance_valid(restore_file):
+                        restore_file.close()
+                    continue
+                restore_file.store_buffer(backup_file.get_buffer(backup_file.get_length()))
+                var restore_error := restore_file.get_error()
+                restore_file.close()
+                backup_file.close()
+                if restore_error != OK:
+                    write_error += "\\nRollback write failed for " + target_path
+            else:
+                var absolute_path := ProjectSettings.globalize_path(target_path)
+                var remove_error := DirAccess.remove_absolute(absolute_path)
+                if remove_error != OK and remove_error != ERR_FILE_NOT_FOUND:
+                    write_error += "\\nRollback could not remove new file " + target_path
+        _set_status("Patch transaction rolled back. " + write_error)
     if is_instance_valid(dialog):
         dialog.queue_free()
     if applied > 0:
         EditorInterface.get_resource_filesystem().scan()
-    var expected_files := pending_files.size()
     var validation_errors: Array[String] = []
-    if applied > 0:
-        validation_errors = await _validate_generated_files(pending_files.slice(0, applied))
-    if active_mode.begins_with("production_") and applied == expected_files:
+    if applied == expected_files:
+        validation_errors = await _validate_generated_files(pending_files)
+    if applied == expected_files and active_mode.begins_with("production_"):
         if not validation_errors.is_empty():
-            production_validation_context = "\n".join(validation_errors)
+            production_validation_context = "\\n".join(validation_errors)
             production_stage = PRODUCTION_STAGES[production_stage_index]
             production_complete = false
             production_active = true
             pending_production_stage_complete = false
             _persist_production_state()
-            preview_edit.text += "\n\nGODOT RESOURCE VALIDATION FAILED\n" + production_validation_context
+            preview_edit.text += "\\n\\nGODOT RESOURCE VALIDATION FAILED\\n" + production_validation_context
             _set_status("Godot found resource parse/load errors. ReGen AI will prepare a repair batch.")
         else:
             production_validation_context = ""
@@ -1004,15 +1052,13 @@ func _apply_pending_files(dialog: ConfirmationDialog = null) -> void:
                 production_active = true
                 _persist_production_state()
                 _set_status("Patch applied. Continue the current milestone: " + production_stage)
-    else:
-        if not validation_errors.is_empty():
-            _set_status("Files were applied, but Godot resource validation reported errors: " + str(validation_errors.size()))
-            if active_mode.begins_with("production_"):
-                _pause_production_autopilot("Autopilot paused after a partial write. Review the project files and backups.")
-        else:
-            _set_status("Applied " + str(applied) + " of " + str(expected_files) + " files.")
-        if active_mode.begins_with("production_") and is_instance_valid(production_autopilot_checkbox) and production_autopilot_checkbox.button_pressed:
-            _pause_production_autopilot("Autopilot paused because only part of the file batch could be written.")
+    elif applied < expected_files:
+        if active_mode.begins_with("production_"):
+            _pause_production_autopilot("Autopilot paused because the patch transaction failed and was rolled back. " + write_error)
+    elif not validation_errors.is_empty():
+        _set_status("Files were applied, but Godot resource validation reported errors: " + str(validation_errors.size()))
+        if active_mode.begins_with("production_"):
+            _pause_production_autopilot("Autopilot paused after resource validation errors.")
     pending_files.clear()
     apply_button.disabled = true
     busy = false
