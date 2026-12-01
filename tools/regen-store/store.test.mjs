@@ -113,3 +113,24 @@ test("Store category navigation preserves the selected plugin filter", async () 
   assert.match(html, /\?category=3D&amp;kind=plugin/);
   assert.match(html, /class="asset-kind">Plugin</);
 });
+
+test("Store exposes production categories while preserving package kind filters", async () => {
+  const { response } = await request("/?kind=plugin&category=AI");
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  for (const category of ["3D", "Animation", "Audio", "Characters", "Environments", "Materials", "Shaders", "VFX", "Gameplay", "Physics", "Networking", "Terrain", "World Building"]) {
+    assert.match(html, new RegExp(category.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  }
+  assert.match(html, /href="\\/\\?category=3D&amp;kind=plugin"/);
+  assert.match(html, /href="\\/\\?kind=asset&amp;category=AI"/);
+});
+
+test("Store home page distinguishes plugins, runtime assets and templates", async () => {
+  const { response } = await request("/");
+  const html = await response.text();
+  assert.match(html, /Package type/);
+  assert.match(html, /Plugins/);
+  assert.match(html, /Assets/);
+  assert.match(html, /Project templates/);
+  assert.match(html, /editor plugins, production tools, templates and game-ready assets/);
+});
