@@ -112,14 +112,16 @@ jobs:
       - name: Locate built editor
         shell: bash
         run: |
-          editor="$(find bin -maxdepth 1 -type f -name 'regen*.linuxbsd.editor*' -print -quit)"
+          editor="$(find bin -maxdepth 1 -type f \\( -name 'godot*.linuxbsd.editor*' -o -name 'regen*.linuxbsd.editor*' \\) -print -quit)"
           if [ -z "$editor" ]; then
             echo "ReGen editor binary was not found in bin/." >&2
             find bin -maxdepth 1 -type f -print || true
             exit 1
           fi
-          chmod +x "$editor"
-          echo "REGEN_EDITOR=$GITHUB_WORKSPACE/$editor" >> "$GITHUB_ENV"
+          mkdir -p dist
+          cp "$editor" dist/ReGen-Engine-Linux-x86_64
+          chmod +x dist/ReGen-Engine-Linux-x86_64
+          echo "REGEN_EDITOR=$GITHUB_WORKSPACE/dist/ReGen-Engine-Linux-x86_64" >> "$GITHUB_ENV"
 
       - name: Run ReGen core runtime smoke test
         run: |
@@ -131,6 +133,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: regen-linuxbsd-editor
-          path: bin/regen*.linuxbsd.editor*
+          path: dist/ReGen-Engine-Linux-x86_64
           if-no-files-found: error
           retention-days: 7
