@@ -389,7 +389,8 @@ const page = nonce => "<!doctype html>\n<html lang=\"id\"><head><meta charset=\"
 
 async function handle(req,env){
  const url=new URL(req.url),method=req.method;
- if(url.protocol==="http:"){url.protocol="https:";return Response.redirect(url.toString(),301);}
+ let visitorScheme="";try{visitorScheme=String(JSON.parse(req.headers.get("cf-visitor")||"{}").scheme||"").toLowerCase();}catch{}
+ if(url.protocol==="http:"||visitorScheme==="http"){url.protocol="https:";return Response.redirect(url.toString(),301);}
  if(!safeOrigin(req)&&!["GET","HEAD"].includes(method))return json({error:"Cross-origin request rejected."},403);
  if(url.pathname==="/healthz"&&["GET","HEAD"].includes(method))return json({status:"ok",service:"regen-private-control"});
  if(url.pathname==="/"||url.pathname==="/index.html"){if(method!=="GET"&&method!=="HEAD")return new Response("Method not allowed",{status:405,headers:{allow:"GET, HEAD"}});const n=randomHex(16);return securePage(page(n),n);}
