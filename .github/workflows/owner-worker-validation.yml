@@ -1,0 +1,84 @@
+name: ReGen Owner Worker validation
+
+on:
+  push:
+    branches: [feature/game-pipeline-v1]
+    paths:
+      - "infra/workers/owner/**"
+      - ".github/workflows/owner-worker-validation.yml"
+  pull_request:
+    branches: [feature/game-pipeline-v1, master]
+    paths:
+      - "infra/workers/owner/**"
+      - ".github/workflows/owner-worker-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Owner Worker syntax
+        run: node --check infra/workers/owner/worker.js
+      - name: Parse embedded Owner page JavaScript
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          import os from "node:os";
+          import path from "node:path";
+          import { execFileSync } from "node:child_process";
+          const source = fs.readFileSync("infra/workers/owner/worker.js", "utf8");
+          const line = source.split("\n").find(x => x.startsWith("const page = nonce => "));
+          if (!line) throw new Error("Owner page template was not found.");
+          const expression = line.replace(/^const page = nonce => /, "").replace(/;$/, "");
+          const marker = '" + nonce + "';
+          const at = expression.indexOf(marker);
+          if (at < 0) throw new Error("Owner page nonce template marker was not found.");
+          const html = JSON.parse(expression.slice(0, at + 1)) + "OWNER_NONCE_TEST" + JSON.parse(expression.slice(at + marker.length - 1));
+          const scripts = [...html.matchAll(/<script nonce="OWNER_NONCE_TEST">([\s\S]*?)<\/script>/g)];
+          if (scripts.length !== 1) throw new Error("Expected one nonce-bound Owner UI script, found " + scripts.length);
+          const file = path.join(os.tmpdir(), "regen-owner-browser.js");
+          fs.writeFileSync(file, scripts[0][1]);
+          execFileSync(process.execPath, ["--check", file], { stdio: "inherit" });
+          if (!html.includes('data-area="store"')) throw new Error("Owner Store tab is missing.");
+          if (!html.includes("Tinjau seluruh file plugin")) throw new Error("Plugin source review UI is missing.");
+          console.log("Owner HTML and embedded JavaScript validated.");
+          NODE
+      - name: Verify Owner security and Store publishing guards
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const source = fs.readFileSync("infra/workers/owner/worker.js", "utf8");
+          const required = [
+            'url.protocol==="http:"',
+            'const bytes=await req.arrayBuffer()',
+            'bytes.byteLength>262144',
+            'x-owner-csrf',
+            'safeOrigin(req)',
+            'x.role==="user"',
+            'row.role==="admin"',
+            'kind==="store_plugin_publish"',
+            'const validateStorePlugin=async',
+            'store_package_files',
+            'status=\"draft\"',
+            'status=\'published\'',
+            'OWNER_STORE_CATEGORIES',
+            'STORE_LICENSES',
+            'pre.textContent=String(file.content||\\'\\')',
+            'url.pathname==="/api/store/summary"'
+          ];
+          for (const token of required) {
+            if (!source.includes(token)) throw new Error("Missing Owner security or Store capability: " + token);
+          }
+          const tableScope = source.slice(source.indexOf("const ZIYU_TABLES="), source.indexOf("const ZIYU_TOOLS="));
+          if (tableScope.includes("community_settings")) throw new Error("Ziyu table scope must not expose community bootstrap secrets.");
+          if (source.includes("ownerPanelMatch[1]")) throw new Error("Stale Owner popup matcher array access remains.");
+          console.log("Owner security and Store publishing checks passed.");
+          NODE
+      - name: Check patch whitespace
+        run: git diff --check
