@@ -153,7 +153,7 @@ export default {
       await env.DB.prepare("INSERT INTO api_keys(key_hash,key_prefix,label,issuer_hash,daily_limit) VALUES(?,?,?,?,?)").bind(digest,prefix,label,issuerHash,freeDailyLimit).run();
       return jsonCors({key,prefix,label,plan:"free",daily_limit:freeDailyLimit,warning:"Copy this key now. It will not be shown again."},201);
     }
-    
+
     if(url.pathname==="/v1/keys/status" && request.method==="GET"){
       const auth=await authenticateApiKey(request,env,false);
       if(auth.error)return jsonCors({error:auth.error},auth.status);
