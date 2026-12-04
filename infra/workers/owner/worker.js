@@ -179,7 +179,7 @@ const runOwnerZiyu=async(env,req,input)=>{
  const messages=[{role:"system",content:ZIYU_SYSTEM},...history];
  let callsUsed=0;
  for(let turn=0;turn<6;turn++){
-  const response=await env.AI.run(ZIYU_MODEL,{messages,tools:ZIYU_TOOLS,tool_choice:"auto",max_tokens:2400,temperature:0.2});
+  const response=await env.AI.run(ZIYU_MODEL,{messages,tools:ZIYU_TOOLS,max_tokens:2400,temperature:0.2});
   const calls=Array.isArray(response?.tool_calls)?response.tool_calls:(Array.isArray(response?.choices?.[0]?.message?.tool_calls)?response.choices[0].message.tool_calls:[]);
   const message=response?.choices?.[0]?.message||{};
   const content=typeof message.content==="string"?message.content:(typeof response?.response==="string"?response.response:"");
