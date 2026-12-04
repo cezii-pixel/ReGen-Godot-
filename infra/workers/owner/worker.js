@@ -44,7 +44,7 @@ const ZIYU_TOOLS=[
  {name:"propose_action",description:"Prepare a backend mutation for Owner approval. Supported kinds: setting, user_update, post_moderation, comment_moderation, asset_update, api_key_revoke, moderation_report. This tool only stages the request; it never applies it.",parameters:{type:"object",properties:{kind:{type:"string",enum:["setting","user_update","post_moderation","comment_moderation","asset_update","api_key_revoke","moderation_report"]},area:{type:"string"},key:{type:"string"},value:{},username:{type:"string"},field:{type:"string"},id:{type:"integer"},slug:{type:"string"},status:{type:"string"},reply:{type:"string"},reason:{type:"string"}},required:["kind","reason"]}}
 ];
 const ensureZiyuSchema=async env=>{
- await env.DB.prepare("CREATE TABLE IF NOT EXISTS regen_owner_ai_actions (id TEXT PRIMARY KEY, action_json TEXT NOT NULL, summary TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','expired')), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, expires_at TEXT NOT NULL, applied_at TEXT)").run();
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS regen_owner_ai_actions (id TEXT PRIMARY KEY, action_json TEXT NOT NULL, summary TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','processing','approved','rejected','expired')), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, expires_at TEXT NOT NULL, applied_at TEXT)").run();
  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_regen_owner_ai_actions_status ON regen_owner_ai_actions(status,created_at)").run();
 };
 const getPendingZiyuActions=async env=>{
@@ -193,17 +193,17 @@ const runOwnerZiyu=async(env,req,input)=>{
    const id=String(call.id||("ziyu_"+turn+"_"+index+"_"+randomHex(4)));
    return {id,name,args:args&&typeof args==="object"?args:{}};
   });
-  messages.push({role:"assistant",content:content||null,tool_calls:normalized.map(c=>({id:c.id,type:"function",function:{name:c.name,arguments:JSON.stringify(c.args)}}))});
   for(const call of normalized){
    callsUsed++;
    if(callsUsed>8)break;
    let output;
    try{output=await executeZiyuTool(call.name,call.args,env,req);}catch(error){output={ok:false,error:String(error.message||error).slice(0,500)};}
-   messages.push({role:"tool",tool_call_id:call.id,content:JSON.stringify(output)});
+   messages.push({role:"assistant",content:JSON.stringify({name:call.name,arguments:call.args})});
+   messages.push({role:"tool",content:JSON.stringify(output)});
   }
   if(callsUsed>8)break;
  }
- const final=await env.AI.run(ZIYU_MODEL,{messages,messages_format:"openai",max_tokens:1800,temperature:0.2});
+ const final=await env.AI.run(ZIYU_MODEL,{messages,tools:[],max_tokens:1800,temperature:0.2});
  const finalContent=final?.choices?.[0]?.message?.content||final?.response||"Saya sudah mencapai batas langkah operasi dalam satu permintaan. Lihat usulan yang menunggu persetujuan, atau lanjutkan dengan instruksi berikutnya.";
  await audit(env,req,"ziyu_chat","owner","Owner Agent completed tool cycle");
  return {reply:String(finalContent),actions:await getPendingZiyuActions(env)};
@@ -265,17 +265,23 @@ async function handle(req,env){
   if(!row||row.status!=="pending")return json({error:"Pending action not found or already resolved."},404);
   if(new Date(row.expires_at).getTime()<=Date.now()){await env.DB.prepare("UPDATE regen_owner_ai_actions SET status='expired' WHERE id=?").bind(row.id).run();return json({error:"This proposal has expired. Ask Ziyu to prepare it again."},410);}
   if(b.decision==="reject"){
-   await env.DB.prepare("UPDATE regen_owner_ai_actions SET status='rejected' WHERE id=? AND status='pending'").bind(row.id).run();
+   const rejected=await env.DB.prepare("UPDATE regen_owner_ai_actions SET status='rejected' WHERE id=? AND status='pending'").bind(row.id).run();
+   if(Number(rejected?.meta?.changes??0)<1)return json({error:"Action was already processed."},409);
    await audit(env,req,"ziyu_action_rejected","owner",row.summary);
    return json({rejected:true});
   }
+  const claimed=await env.DB.prepare("UPDATE regen_owner_ai_actions SET status='processing' WHERE id=? AND status='pending' AND datetime(expires_at)>datetime('now')").bind(row.id).run();
+  if(Number(claimed?.meta?.changes??0)<1)return json({error:"Action was already processed or expired."},409);
   try{
    const action=JSON.parse(row.action_json);
    const result=await applyZiyuAction(env,req,action);
-   const updated=await env.DB.prepare("UPDATE regen_owner_ai_actions SET status='approved',applied_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(row.id).run();
-   if(Number(updated?.meta?.changes??0)<1)return json({error:"Action was already processed."},409);
+   const approved=await env.DB.prepare("UPDATE regen_owner_ai_actions SET status='approved',applied_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'").bind(row.id).run();
+   if(Number(approved?.meta?.changes??0)<1)return json({error:"Action result could not be finalized. Check the audit log."},409);
    return json({approved:true,result});
-  }catch(error){return json({error:"Action was not applied: "+String(error.message||error).slice(0,240)},400);}
+  }catch(error){
+   await env.DB.prepare("UPDATE regen_owner_ai_actions SET status='pending' WHERE id=? AND status='processing'").bind(row.id).run();
+   return json({error:"Action was not applied: "+String(error.message||error).slice(0,240)},400);
+  }
  }
 \n if(url.pathname==="/api/audit"&&method==="GET"){const a=await requireOwner(req,env);if(a.response)return a.response;const q=await env.DB.prepare("SELECT action,area,detail,created_at FROM regen_owner_audit ORDER BY id DESC LIMIT 100").all();return json({events:q.results||[]});}
  return json({error:"Not found."},404);
