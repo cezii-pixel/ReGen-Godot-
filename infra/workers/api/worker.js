@@ -11,6 +11,7 @@ const cors=(response)=>{
   headers.set("access-control-allow-methods","GET, HEAD, POST, OPTIONS");
   headers.set("access-control-allow-headers","authorization, content-type");
   headers.set("x-content-type-options","nosniff");
+  headers.set("strict-transport-security","max-age=31536000; includeSubDomains");
   return new Response(response.body,{status:response.status,headers});
 };
 
@@ -18,7 +19,7 @@ const hex = (bytes) => [...new Uint8Array(bytes)].map((value) => value.toString(
 const sha256 = async (value) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 const bearer = (request) => {
   const value = request.headers.get("authorization") || "";
-  const match = value.match(/^Bearer\\s+(rg_live_[a-f0-9]{40})$/i);
+  const match = value.match(/^Bearer\s+(rg_live_[a-f0-9]{40})$/i);
   return match ? match[1] : "";
 };
 const jsonCors = (data, status = 200, extra = {}) => {
@@ -28,6 +29,7 @@ const jsonCors = (data, status = 200, extra = {}) => {
   headers.set("access-control-allow-methods", "GET, HEAD, POST, OPTIONS");
   headers.set("access-control-allow-headers", "authorization, content-type");
   headers.set("cache-control", "no-store");
+  headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
   for (const [key, value] of Object.entries(extra)) headers.set(key, value);
   return new Response(response.body, { status, headers });
 };
@@ -121,6 +123,7 @@ const handleMcp = async (request, env) => {
 export default {
   async fetch(request,env){
     const url=new URL(request.url);
+    if(url.protocol==="http:"){url.protocol="https:";return Response.redirect(url.toString(),301);}
     if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{"access-control-allow-origin":"*","access-control-allow-methods":"GET, HEAD, POST, OPTIONS","access-control-allow-headers":"authorization, content-type"}});
 
     if(url.pathname==="/mcp") return handleMcp(request, env);
@@ -196,7 +199,11 @@ export default {
     if(url.pathname==="/healthz")return cors(json({service:"regen-engine-api",status:"ok",upstream:ORIGIN+"/api/v1/"}));
     if(url.pathname==="/meta")return cors(json({name:"ReGen Engine API",version:"v1",status:"online",docs:"https://api.regen-engine.workers.dev/",base_url:"https://api.regen-engine.workers.dev"}));
     if(url.pathname==="/robots.txt")return new Response("User-agent: *\nDisallow: /");
-    if(url.pathname==="/"||url.pathname==="/index.html")return new Response(html.replace("</body></html>", API_DEV_WIDGET + ZIYU_WIDGET + "</body></html>"),{headers:{"content-type":"text/html; charset=utf-8","cache-control":"public, max-age=120","x-content-type-options":"nosniff","referrer-policy":"strict-origin-when-cross-origin"}});
+    if(url.pathname==="/"||url.pathname==="/index.html"){
+      const nonce=crypto.randomUUID().replace(/-/g,"");
+      const page=html.replace("</body></html>",API_DEV_WIDGET+ZIYU_WIDGET+"</body></html>").replace(/<script\\b/gi,'<script nonce="'+nonce+'"');
+      return new Response(page,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"public, max-age=120","x-content-type-options":"nosniff","x-frame-options":"DENY","referrer-policy":"strict-origin-when-cross-origin","strict-transport-security":"max-age=31536000; includeSubDomains","permissions-policy":"camera=(), microphone=(), geolocation=()","content-security-policy":"default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'nonce-"+nonce+"'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"}});
+    }
     const target=new URL(ORIGIN);
     target.pathname="/api/v1"+url.pathname;
     target.search=url.search;
