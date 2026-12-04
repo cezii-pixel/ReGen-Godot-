@@ -17,8 +17,8 @@ function extract(source, startToken, endToken, label) {
 
 const ownerHelpers = extract(
   ownerSource,
-  "const OWNER_STORE_ENCODER = new TextEncoder();",
-  "const validateStorePlugin = async",
+  "const OWNER_STORE_ENCODER=new TextEncoder();",
+  "const validateStorePlugin=async",
   "Owner ZIP"
 );
 const storeHelpers = extract(
