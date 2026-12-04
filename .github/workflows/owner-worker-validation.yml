@@ -65,7 +65,7 @@ jobs:
             'kind==="store_plugin_publish"',
             'const validateStorePlugin=async',
             'store_package_files',
-            'status=\"draft\"',
+            "status='draft'",
             'status=\'published\'',
             'OWNER_STORE_CATEGORIES',
             'STORE_LICENSES',
