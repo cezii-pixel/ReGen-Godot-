@@ -56,6 +56,7 @@ jobs:
           const source = fs.readFileSync("infra/workers/owner/worker.js", "utf8");
           const required = [
             'url.protocol==="http:"',
+            'req.headers.get("cf-visitor")',
             'const bytes=await req.arrayBuffer()',
             'bytes.byteLength>262144',
             'x-owner-csrf',
