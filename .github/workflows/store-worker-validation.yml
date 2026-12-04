@@ -5,6 +5,7 @@ on:
     branches: [feature/game-pipeline-v1]
     paths:
       - "infra/workers/store/**"
+      - "infra/workers/owner/worker.js"
       - ".github/workflows/store-worker-validation.yml"
   pull_request:
     branches: [feature/game-pipeline-v1, master]
@@ -50,5 +51,7 @@ jobs:
           }
           console.log("Store security and library capability checks passed.");
           NODE
+      - name: Verify Owner and Store ZIP byte compatibility
+        run: node infra/workers/store/tests/zip-compatibility.test.mjs
       - name: Check patch whitespace
         run: git diff --check
