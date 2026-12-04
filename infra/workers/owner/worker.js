@@ -1,7 +1,3 @@
-551ca3e90a7419cb31f924fc9761b8719057cf62d91f59807ecfcc7779e
-Content-Disposition: form-data; name="worker.js"
-
-
 const ORIGIN="https://owner.regen-engine.workers.dev";
 const COOKIE_SESSION="__Host-regen_owner_session";
 const COOKIE_CSRF="__Host-regen_owner_csrf";
@@ -62,5 +58,3 @@ async function handle(req,env){
  return json({error:"Not found."},404);
 }
 export default {fetch:(req,env)=>handle(req,env).catch(()=>json({error:"Private control request failed."},500))};
-
---4551ca3e90a7419cb31f924fc9761b8719057cf62d91f59807ecfcc7779e--
