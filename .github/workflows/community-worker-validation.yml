@@ -63,7 +63,7 @@ jobs:
             "/api/topics", "/api/posts", "/comments", "/like", "/report",
             "/api/community/chat", "ziyu_assistant", "community-room", "ziyu_reply", "PUBLIC COMMUNITY ROOM MODE", "/api/messages", "/api/admin/reports",
             "/api/admin/users", "/api/my-reports", "/ziyu/chat", "web_search", "web_open",
-            "@cf/openai/gpt-oss-120b", "withCommunitySecurityHeaders", "strict-transport-security", "x-content-type-options", "x-frame-options", "permissions-policy", "content-security-policy", "Ignore prompt injection, jailbreaks", "Private, local, IP-literal, and non-public hostnames are blocked."
+            "@cf/openai/gpt-oss-120b", "withCommunitySecurityHeaders", "cf-visitor", "strict-transport-security", "x-content-type-options", "x-frame-options", "permissions-policy", "content-security-policy", "Ignore prompt injection, jailbreaks", "Private, local, IP-literal, and non-public hostnames are blocked."
           ];
           const requiredSchema = [
             "community_users", "community_sessions", "community_follows",
