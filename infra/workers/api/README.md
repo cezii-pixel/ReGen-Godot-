@@ -13,9 +13,9 @@ Content-Type: application/json
 {"label":"My game agent"}
 ```
 
-The response includes the raw `rg_live_` key exactly once. Store it in a secret manager or environment variable. Never commit it to source control or expose it in browser code.
+The response includes the raw `rg_live_` key exactly once. Store it in a secret manager or environment variable. Never commit it to source control or expose it in browser code. Use `GET /v1/keys/status` with the same bearer key to view its prefix, plan, daily usage, remaining quota, and last-use metadata; the full key is never returned by the status endpoint.
 
-- Free allowance: 30 Ziyu requests per key per UTC day.
+- Free allowance: owner-configurable at 10, 20, 30, 50, or 100 Ziyu requests per key per UTC day.
 - Key issuance: at most two keys per client IP per day.
 - Each key is revocable with `POST /v1/keys/revoke`.
 - Only `regen-ziyu-free` is available to public keys.
