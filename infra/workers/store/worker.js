@@ -61,6 +61,71 @@ const publicAsset = (row, origin) => ({
   reviews_score: Number(row.reviews_score || 0),
   publisher: { name: row.publisher_name, slug: row.publisher_slug, verified: Boolean(row.publisher_verified) },
 });
+
+const storeEncoder = new TextEncoder();
+const storeSha256 = async (bytes) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), x => x.toString(16).padStart(2,"0")).join("");
+const storeCrc32 = (bytes) => {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+};
+const concatStoreBytes = (parts) => {
+  const total = parts.reduce((n, part) => n + part.length, 0);
+  const output = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) { output.set(part, offset); offset += part.length; }
+  return output;
+};
+const zipStoreFiles = (files) => {
+  if (!Array.isArray(files) || !files.length || files.length > 32) throw new Error("Package file count is invalid.");
+  const localParts = [], centralParts = [];
+  let offset = 0, total = 0;
+  for (const item of files) {
+    const path = String(item.file_path || item.path || "");
+    if (!/^[A-Za-z0-9._/-]{1,180}$/.test(path) || path.startsWith("/") || path.split("/").some(part => !part || part === "." || part === ".." || part.startsWith("."))) throw new Error("Unsafe package path.");
+    const name = storeEncoder.encode(path);
+    const data = storeEncoder.encode(String(item.content || ""));
+    total += data.length;
+    if (total > 160000 || name.length > 180) throw new Error("Package exceeds the 160 KiB limit.");
+    const crc = storeCrc32(data);
+    const local = new Uint8Array(30 + name.length);
+    const ld = new DataView(local.buffer);
+    ld.setUint32(0,0x04034b50,true);
+    ld.setUint16(4,20,true); ld.setUint16(6,0x0800,true); ld.setUint16(8,0,true);
+    ld.setUint16(10,0,true); ld.setUint16(12,33,true);
+    ld.setUint32(14,crc,true); ld.setUint32(18,data.length,true); ld.setUint32(22,data.length,true);
+    ld.setUint16(26,name.length,true); ld.setUint16(28,0,true); local.set(name,30);
+    localParts.push(local,data);
+    const central = new Uint8Array(46 + name.length);
+    const cd = new DataView(central.buffer);
+    cd.setUint32(0,0x02014b50,true); cd.setUint16(4,20,true); cd.setUint16(6,20,true);
+    cd.setUint16(8,0x0800,true); cd.setUint16(10,0,true); cd.setUint16(12,0,true); cd.setUint16(14,33,true);
+    cd.setUint32(16,crc,true); cd.setUint32(20,data.length,true); cd.setUint32(24,data.length,true);
+    cd.setUint16(28,name.length,true); cd.setUint16(30,0,true); cd.setUint16(32,0,true);
+    cd.setUint16(34,0,true); cd.setUint16(36,0,true); cd.setUint32(38,0,true); cd.setUint32(42,offset,true);
+    central.set(name,46); centralParts.push(central);
+    offset += local.length + data.length;
+  }
+  const centralBytes = concatStoreBytes(centralParts);
+  const end = new Uint8Array(22), ed = new DataView(end.buffer);
+  ed.setUint32(0,0x06054b50,true); ed.setUint16(4,0,true); ed.setUint16(6,0,true);
+  ed.setUint16(8,files.length,true); ed.setUint16(10,files.length,true);
+  ed.setUint32(12,centralBytes.length,true); ed.setUint32(16,offset,true); ed.setUint16(20,0,true);
+  return concatStoreBytes([...localParts,centralBytes,end]);
+};
+async function loadD1Package(env,release) {
+  const rows = await env.DB.prepare("SELECT file_path,content FROM store_package_files WHERE release_id=? ORDER BY file_path").bind(release.id).all();
+  const files = rows.results || [];
+  if (!files.length) return null;
+  const bytes = zipStoreFiles(files);
+  const digest = await storeSha256(bytes);
+  if (release.sha256 && release.sha256 !== digest) throw new Error("Published package checksum mismatch.");
+  return { bytes, digest };
+}
+
 async function route(request, env) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
@@ -173,7 +238,7 @@ async function route(request, env) {
     const rows = await env.DB.prepare(
       "SELECT a.*, p.name AS publisher_name, p.slug AS publisher_slug, p.verified AS publisher_verified FROM assets a JOIN publishers p ON p.id = a.publisher_id WHERE " + where + " ORDER BY a.updated_at DESC LIMIT ? OFFSET ?"
     ).bind(...params, limit, offset).all();
-    return json({ count: Number(countRow?.count || 0), package_delivery_enabled: Boolean(env.PACKAGES), hits: rows.results.map((row) => ({ asset: publicAsset(row, url.origin) })) });
+    return json({ count: Number(countRow?.count || 0), package_delivery_enabled: true, hits: rows.results.map((row) => ({ asset: publicAsset(row, url.origin) })) });
   }
   if (apiPath.startsWith("/releases/")) {
     const parts = apiPath.split("/").filter(Boolean);
@@ -187,7 +252,7 @@ async function route(request, env) {
       min_godot_version: release.min_godot_version || null,
       max_godot_version: release.max_godot_version || null,
       stable: Boolean(release.stable),
-      download_url: env.PACKAGES ? url.origin + "/api/v1/downloads/" + encodeURIComponent(release.download_key) : null,
+      download_url: url.origin + "/api/v1/downloads/" + encodeURIComponent(release.download_key),
       sha256: release.sha256 || "",
     })));
   }
@@ -224,17 +289,42 @@ async function route(request, env) {
     });
   }
   if (apiPath.startsWith("/downloads/")) {
-    const key = decodeURIComponent(apiPath.slice("/downloads/".length));
-    if (!key || key.includes("..") || key.includes("/")) return json({ error: "Invalid package key" }, 400);
-    if (!env.PACKAGES) return json({ error: "Package delivery is not enabled yet. R2 storage must be activated for this account." }, 503);
-    const object = await env.PACKAGES.get(key);
-    if (!object) return json({ error: "Package not found" }, 404);
-    const headers = new Headers();
-    object.writeHttpMetadata(headers);
-    headers.set("etag", object.httpEtag);
-    headers.set("content-type", "application/zip");
-    headers.set("content-disposition", 'attachment; filename="' + key.replace(/[^a-zA-Z0-9._-]/g, "_") + '"');
-    return new Response(object.body, { headers });
+    let key = "";
+    try { key = decodeURIComponent(apiPath.slice("/downloads/".length)); } catch { return json({ error: "Invalid package key" },400); }
+    if (!/^[A-Za-z0-9_-]{12,128}$/.test(key)) return json({ error: "Invalid package key" },400);
+    if (env.PACKAGES) {
+      const object = await env.PACKAGES.get(key);
+      if (object) {
+        const headers = new Headers();
+        object.writeHttpMetadata(headers);
+        headers.set("etag",object.httpEtag);
+        headers.set("content-type","application/zip");
+        headers.set("content-disposition",'attachment; filename="' + key.replace(/[^A-Za-z0-9._-]/g,"_") + '.zip"');
+        headers.set("cache-control","public, max-age=300");
+        headers.set("x-content-type-options","nosniff");
+        return new Response(object.body,{headers});
+      }
+    }
+    const release = await env.DB.prepare(
+      "SELECT r.id,r.version,r.sha256,a.slug FROM releases r JOIN assets a ON a.id=r.asset_id WHERE r.download_key=? AND a.status='published' LIMIT 1"
+    ).bind(key).first();
+    if (!release) return json({ error: "Package not found" },404);
+    let packaged;
+    try { packaged = await loadD1Package(env,release); }
+    catch (error) {
+      console.error("Store package integrity error",String(error && error.message || error));
+      return json({ error: "Package failed integrity validation" },500);
+    }
+    if (!packaged) return json({ error: "Package files are not available" },404);
+    const headers = new Headers({
+      "content-type":"application/zip",
+      "content-disposition":'attachment; filename="' + release.slug + "-" + String(release.version).replace(/[^A-Za-z0-9._-]/g,"_") + '.zip"',
+      "content-length":String(packaged.bytes.length),
+      "cache-control":"public, max-age=300",
+      "x-content-type-options":"nosniff",
+      "x-content-sha256":packaged.digest
+    });
+    return new Response(packaged.bytes,{headers});
   }
   return json({ error: "Not found" }, 404);
 }
