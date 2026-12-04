@@ -1,0 +1,54 @@
+name: ReGen Store Worker validation
+
+on:
+  push:
+    branches: [feature/game-pipeline-v1]
+    paths:
+      - "infra/workers/store/**"
+      - ".github/workflows/store-worker-validation.yml"
+  pull_request:
+    branches: [feature/game-pipeline-v1, master]
+    paths:
+      - "infra/workers/store/**"
+      - ".github/workflows/store-worker-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Store Worker syntax
+        run: node --check infra/workers/store/worker.js
+      - name: Verify secure headers, library and D1 package delivery
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const source = fs.readFileSync("infra/workers/store/worker.js", "utf8");
+          const required = [
+            'url.protocol === "http:"',
+            "content-security-policy",
+            "strict-transport-security",
+            "x-frame-options",
+            "x-content-type-options",
+            "referrer-policy",
+            "permissions-policy",
+            'path === "/explore"',
+            "Agent Skills",
+            "Editor Plugins",
+            "store_package_files",
+            "zipStoreFiles",
+            "x-content-sha256"
+          ];
+          for (const token of required) {
+            if (!source.includes(token)) throw new Error("Missing Store capability: " + token);
+          }
+          console.log("Store security and library capability checks passed.");
+          NODE
+      - name: Check patch whitespace
+        run: git diff --check
