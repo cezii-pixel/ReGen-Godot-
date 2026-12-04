@@ -10,7 +10,7 @@ const randomHex=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
 const hash=async x=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(String(x)))));
 const same=(a,b)=>{a=String(a);b=String(b);let d=a.length^b.length;for(let i=0;i<Math.max(a.length,b.length);i++)d|=(a.charCodeAt(i)||0)^(b.charCodeAt(i)||0);return d===0;};
 const equal=async(a,b)=>same(await hash(a),await hash(b));
-const readCookies=req=>Object.fromEntries((req.headers.get("cookie")||"").split(";").map(v=>{const i=v.indexOf("=");return i<0?["",""]:[v.slice(0,i).trim(),decodeURIComponent(v.slice(i+1))];}).filter(x=>x[0]));
+const readCookies=req=>Object.fromEntries((req.headers.get("cookie")||"").split(";").map(v=>{const i=v.indexOf("=");if(i<0)return["",""];let value="";try{value=decodeURIComponent(v.slice(i+1));}catch{return["",""];}return[v.slice(0,i).trim(),value];}).filter(x=>x[0]));
 const cookie=(n,v,age,httpOnly)=>n+"="+encodeURIComponent(v)+"; Path=/; Max-Age="+age+"; Secure; SameSite=Strict"+(httpOnly?"; HttpOnly":"");
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"same-origin"}});
 const securePage=(markup,nonce)=>new Response(markup,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","x-frame-options":"DENY","referrer-policy":"same-origin","strict-transport-security":"max-age=31536000; includeSubDomains","permissions-policy":"camera=(), microphone=(), geolocation=()","content-security-policy":"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'nonce-"+nonce+"'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"}});
@@ -267,20 +267,34 @@ const applyZiyuAction=async(env,req,action)=>{
   if(!publisher)throw new Error("Verified ReGen publisher is not configured.");
   const already=await env.DB.prepare("SELECT id FROM assets WHERE slug=? LIMIT 1").bind(a.slug).first();
   if(already)throw new Error("Store slug already exists.");
-  const assetResult=await env.DB.prepare("INSERT INTO assets(publisher_id,slug,name,description,thumbnail,license_type,license_url,source_url,asset_type,status,item_kind,category) VALUES(?,?,?,?,?,?,?,?, 'asset','published','plugin',?)")
-   .bind(publisher.id,a.slug,a.name,a.description,"",a.license_type,a.license_url,a.source_url||"",a.category).run();
-  const assetId=Number(assetResult?.meta?.last_row_id||0);
-  if(!assetId)throw new Error("Could not create Store asset.");
-  const downloadKey=randomHex(24);
-  const releaseResult=await env.DB.prepare("INSERT INTO releases(asset_id,version,changes,compat_min,compat_max,download_key,sha256,stable) VALUES(?,?,?,?,?,?,?,1)")
-   .bind(assetId,a.version,a.changes,a.compat_min,a.compat_max,downloadKey,a.package_sha256).run();
-  const releaseId=Number(releaseResult?.meta?.last_row_id||0);
-  if(!releaseId)throw new Error("Could not create Store release.");
-  for(const file of a.files){
-   const size=OWNER_STORE_ENCODER.encode(file.content).length;
-   await env.DB.prepare("INSERT INTO store_package_files(release_id,file_path,content,byte_size) VALUES(?,?,?,?)").bind(releaseId,file.path,file.content,size).run();
+  let assetId=0;
+  try{
+   const assetResult=await env.DB.prepare("INSERT INTO assets(publisher_id,slug,name,description,thumbnail,license_type,license_url,source_url,asset_type,status,item_kind,category) VALUES(?,?,?,?,?,?,?,?, 'asset','draft','plugin',?)")
+    .bind(publisher.id,a.slug,a.name,a.description,"",a.license_type,a.license_url,a.source_url||"",a.category).run();
+   assetId=Number(assetResult?.meta?.last_row_id||0);
+   if(!assetId)throw new Error("Could not create Store asset.");
+   const downloadKey=randomHex(24);
+   const releaseResult=await env.DB.prepare("INSERT INTO releases(asset_id,version,changes,compat_min,compat_max,download_key,sha256,stable) VALUES(?,?,?,?,?,?,?,1)")
+    .bind(assetId,a.version,a.changes,a.compat_min,a.compat_max,downloadKey,a.package_sha256).run();
+   const releaseId=Number(releaseResult?.meta?.last_row_id||0);
+   if(!releaseId)throw new Error("Could not create Store release.");
+   for(const file of a.files){
+    const size=OWNER_STORE_ENCODER.encode(file.content).length;
+    await env.DB.prepare("INSERT INTO store_package_files(release_id,file_path,content,byte_size) VALUES(?,?,?,?)").bind(releaseId,file.path,file.content,size).run();
+   }
+   const stored=await env.DB.prepare("SELECT COUNT(*) AS n,COALESCE(SUM(byte_size),0) AS bytes FROM store_package_files WHERE release_id=?").bind(releaseId).first();
+   if(Number(stored?.n||0)!==a.files.length||Number(stored?.bytes||0)>160000)throw new Error("Store package persistence verification failed.");
+   const publish=await env.DB.prepare("UPDATE assets SET status='published',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='draft'").bind(assetId).run();
+   if(Number(publish?.meta?.changes||0)!==1)throw new Error("Store listing could not be published.");
+   result={published:true,asset_id:assetId,release_id:releaseId,slug:a.slug,version:a.version,files:a.files.length,sha256:a.package_sha256,store_url:"https://store.regen-engine.workers.dev/asset/regen-team/"+a.slug,download_url:"https://store.regen-engine.workers.dev/api/v1/downloads/"+downloadKey};
+  }catch(error){
+   if(assetId){
+    await env.DB.prepare("DELETE FROM store_package_files WHERE release_id IN (SELECT id FROM releases WHERE asset_id=?)").bind(assetId).run();
+    await env.DB.prepare("DELETE FROM releases WHERE asset_id=?").bind(assetId).run();
+    await env.DB.prepare("DELETE FROM assets WHERE id=? AND status='draft'").bind(assetId).run();
+   }
+   throw error;
   }
-  result={published:true,asset_id:assetId,release_id:releaseId,slug:a.slug,version:a.version,files:a.files.length,sha256:a.package_sha256,store_url:"https://store.regen-engine.workers.dev/asset/regen-team/"+a.slug,download_url:"https://store.regen-engine.workers.dev/api/v1/downloads/"+downloadKey};
  }
  if(a.kind!=="setting"&&Number(result?.meta?.changes??0)<1)throw new Error("No database row was changed; the target may have changed.");
  await audit(env,req,"ziyu_action_applied",a.kind,a.summary);
@@ -366,6 +380,7 @@ const page = nonce => "<!doctype html>\n<html lang=\"id\"><head><meta charset=\"
 
 async function handle(req,env){
  const url=new URL(req.url),method=req.method;
+ if(url.protocol==="http:"){url.protocol="https:";return Response.redirect(url.toString(),301);}
  if(!safeOrigin(req)&&!["GET","HEAD"].includes(method))return json({error:"Cross-origin request rejected."},403);
  if(url.pathname==="/healthz"&&["GET","HEAD"].includes(method))return json({status:"ok",service:"regen-private-control"});
  if(url.pathname==="/"||url.pathname==="/index.html"){if(method!=="GET"&&method!=="HEAD")return new Response("Method not allowed",{status:405,headers:{allow:"GET, HEAD"}});const n=randomHex(16);return securePage(page(n),n);}
