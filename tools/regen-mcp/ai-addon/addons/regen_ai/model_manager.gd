@@ -56,23 +56,23 @@ func _install_file(source_path: String, expected_sha256: String = "", destinatio
 	if total < 1024 * 1024 or total > MAX_MODEL_BYTES:
 		source.close()
 		return {"ok": false, "error": "Model size must be between 1 MiB and 3 GiB."}
-	var destination_directory := destination_path.get_base_dir()
+		var destination_directory := destination_path.get_base_dir()
 	var directory_error := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(destination_directory))
 	if directory_error != OK and directory_error != ERR_ALREADY_EXISTS:
 		source.close()
 		return {"ok": false, "error": "Could not create the local model directory."}
 	var available_space := -1
-var destination_directory_access := DirAccess.open(ProjectSettings.globalize_path(destination_directory))
-if destination_directory_access != null:
-	available_space = destination_directory_access.get_space_left()
-	destination_directory_access = null
+	var destination_directory_access := DirAccess.open(ProjectSettings.globalize_path(destination_directory))
+	if destination_directory_access != null:
+		available_space = destination_directory_access.get_space_left()
+		destination_directory_access = null
 	if available_space >= 0 and available_space < total + MIN_FREE_SPACE_RESERVE:
 		source.close()
 		return {
 			"ok": false,
 			"error": "Not enough free storage to install this GGUF safely. Required: about " + str(int(ceil(float(total + MIN_FREE_SPACE_RESERVE) / (1024.0 * 1024.0)))) + " MiB including a safety reserve."
 		}
-	var temporary_path := destination_path + ".installing"
+var temporary_path := destination_path + ".installing"
 	var destination := FileAccess.open(temporary_path, FileAccess.WRITE)
 	if destination == null:
 		source.close()
