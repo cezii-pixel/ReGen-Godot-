@@ -2,7 +2,7 @@ name: ReGen Services Validation
 
 on:
   push:
-    branches: [master]
+    branches: [master, feature/game-pipeline-v1]
     paths:
       - "tools/regen-download-portal/**"
       - "tools/regen-store/**"
@@ -36,6 +36,8 @@ jobs:
           node --check tools/regen-store/src/index.js
           node --check tools/regen-store/src/api.js
           node --check infra/workers/engine/worker.js
+          node --check infra/workers/owner/worker.js
+          node --check infra/workers/community/worker.js
           node --check infra/workers/api/worker.js
           node --check infra/workers/status/worker.js
       - name: Validate deployment configuration
@@ -43,10 +45,14 @@ jobs:
           grep -q '^name = "engine"' tools/regen-download-portal/wrangler.toml
           grep -q '^name = "store"' tools/regen-store/wrangler.store.toml
           grep -q '^name = "api"' tools/regen-store/wrangler.api.toml
+          grep -q '^name = "owner"' infra/workers/owner/wrangler.toml
           grep -q 'database_id = "f8dc3cdd-18ea-4a80-881e-7337ef4a7339"' tools/regen-store/wrangler.store.toml
           grep -q 'database_id = "f8dc3cdd-18ea-4a80-881e-7337ef4a7339"' tools/regen-store/wrangler.api.toml
+          grep -q 'database_id = "f8dc3cdd-18ea-4a80-881e-7337ef4a7339"' infra/workers/owner/wrangler.toml
       - name: Verify hostname contract
         run: |
           grep -q 'engine.regen-engine.workers.dev' docs/REGEN_SERVICE_HOSTNAMES.md
           grep -q 'store.regen-engine.workers.dev' docs/REGEN_SERVICE_HOSTNAMES.md
           grep -q 'api.regen-engine.workers.dev' docs/REGEN_SERVICE_HOSTNAMES.md
+          grep -q 'owner.regen-engine.workers.dev' docs/REGEN_SERVICE_HOSTNAMES.md
+          grep -q 'unity.regen-engine.workers.dev' docs/REGEN_SERVICE_HOSTNAMES.md

@@ -7,6 +7,8 @@ All services use the Cloudflare Workers subdomain namespace `regen-engine`.
 | Service | Public hostname | Worker script | Responsibility |
 |---|---|---|---|
 | Engine downloads and product home | https://engine.regen-engine.workers.dev | `engine` | Official entry point for editor downloads and release information |
+| Private Owner control panel | https://owner.regen-engine.workers.dev | `owner` | Private operations dashboard for Engine, API, Community, and upload settings |
+| Community network | https://unity.regen-engine.workers.dev | `unity` | Member profiles, posts, community rooms, direct messages, and moderation |
 | Asset Store | https://store.regen-engine.workers.dev | `store` | Storefront and asset catalog UI |
 | Public API | https://api.regen-engine.workers.dev/api/v1/ | `api` | Catalog API for the Store and ReGen Editor |
 | MCP bridge | https://regen-engine-mcp.regen-engine.workers.dev/mcp | `regen-engine-mcp` | Remote MCP endpoint for ChatGPT and paired local agents |
@@ -15,7 +17,7 @@ All services use the Cloudflare Workers subdomain namespace `regen-engine`.
 
 ## Reserved names
 
-- `community.regen-engine.workers.dev`: future community surface. Deploy only when identity, moderation and community features are ready.
+- `community.regen-engine.workers.dev`: reserved alias only. The active Community Worker is `unity.regen-engine.workers.dev`.
 - `docs.regen-engine.workers.dev`: future documentation portal. Source documentation remains in this repository until then.
 - `status.regen-engine.workers.dev`: reserved only; do not publish links until the status Worker is configured, deployed, and health-checked.
 
@@ -38,3 +40,9 @@ The Store and API are separate Worker scripts with the same D1 catalog binding. 
 - Keep API paths versioned under `/api/v1/`; do not point clients at a Worker root when they need catalog data.
 - Treat CI artifacts as temporary build outputs. Use GitHub Releases for stable public download links.
 - Do not link reserved or source-only hostnames as if they were live services.
+
+## Private Owner and media storage
+
+The Owner control panel is served by `owner.regen-engine.workers.dev`. It is an operations surface, not a public sign-up service. Login requires the `OWNER_EMAIL` and `OWNER_CODE` Worker Secrets and the `DB` D1 binding. Never publish those values in this repository.
+
+Community media and Owner object storage are not active until R2 is enabled, the bucket is created, the required `MEDIA` binding is attached, and upload/delete is verified end to end. The existing Community upload endpoint must not be advertised as available before that verification.
