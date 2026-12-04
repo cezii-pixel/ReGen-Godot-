@@ -57,13 +57,16 @@ jobs:
           node --input-type=module <<'NODE'
           import fs from "node:fs";
           const source = fs.readFileSync("infra/workers/community/worker.js", "utf8");
-          const line = source.split("\\n").find(item => item.startsWith("const page="));
+          const line = source.split(String.fromCharCode(10)).find(item => item.startsWith("const page="));
           if (!line) throw new Error("Community page template is missing.");
           const start = line.indexOf('="') + 1;
           const end = line.lastIndexOf('".replace');
           if (start < 1 || end <= start) throw new Error("Community page template wrapper is invalid.");
           const page = JSON.parse(line.slice(start, end + 1));
-          const css = page.match(/<style>([\\s\\S]*?)<\\/style>/i)?.[1] || "";
+          const styleStart = page.indexOf("<style>");
+          const styleEnd = page.indexOf("</style>", styleStart);
+          if (styleStart < 0 || styleEnd < 0) throw new Error("Community CSS block is missing.");
+          const css = page.slice(styleStart + 7, styleEnd);
           for (const token of ["overflow-x:hidden", "min-width:0", "@media(max-width:780px)", "@media(max-width:430px)", "safe-area-inset-bottom", "prefers-reduced-motion:reduce", ".mobile-nav", ".admin-ziyu-form"]) {
             if (!css.includes(token)) throw new Error("Missing Community responsive rule: " + token);
           }
