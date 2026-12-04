@@ -345,41 +345,68 @@ const executeZiyuTool=async(name,args,env,req)=>{
  if(name==="propose_action")return await proposeZiyuAction(env,req,args);
  throw new Error("Tool not available in Owner Agent.");
 };
+const safeZiyuError=error=>String(error&&error.message||error||"Unknown error")
+ .replace(/Bearer\s+[^\s,;]+/gi,"Bearer [redacted]")
+ .replace(/\b(?:sk-[A-Za-z0-9_-]{8,}|rg_live_[A-Za-z0-9_-]{8,})\b/g,"[redacted]")
+ .replace(/[\r\n\t]+/g," ")
+ .slice(0,120);
+const runOwnerAI=async(env,request)=>{
+ let lastError;
+ for(let attempt=0;attempt<2;attempt++){
+  try{
+   const response=await env.AI.run(ZIYU_MODEL,request);
+   if(response&&response.error)throw new Error(String(response.error).slice(0,240));
+   return response;
+  }catch(error){
+   lastError=error;
+   if(attempt||!/(timeout|timed out|busy|capacity|overload|temporar|gateway|502|503)/i.test(safeZiyuError(error)))throw error;
+  }
+ }
+ throw lastError||new Error("Workers AI request failed.");
+};
 const runOwnerZiyu=async(env,req,input)=>{
  const raw=Array.isArray(input.messages)?input.messages:[];
  const history=raw.filter(x=>x&&x.role==="user"&&typeof x.content==="string").slice(-12).map(x=>({role:"user",content:x.content.slice(0,4000)}));
  if(!history.length||history[history.length-1].role!=="user")throw new Error("Send a user message first.");
  const messages=[{role:"system",content:ZIYU_SYSTEM},...history];
+ const allowedNames=new Set(ZIYU_TOOLS.map(tool=>tool.name));
  let callsUsed=0;
  for(let turn=0;turn<6;turn++){
-  const response=await env.AI.run(ZIYU_MODEL,{messages,tools:ZIYU_TOOLS,max_tokens:2400,temperature:0.2});
-  const calls=Array.isArray(response?.tool_calls)?response.tool_calls:(Array.isArray(response?.choices?.[0]?.message?.tool_calls)?response.choices[0].message.tool_calls:[]);
+  const response=await runOwnerAI(env,{messages,tools:ZIYU_TOOLS,max_tokens:2400,temperature:0.2});
   const message=response?.choices?.[0]?.message||{};
   const content=typeof message.content==="string"?message.content:(typeof response?.response==="string"?response.response:"");
+  let calls=Array.isArray(response?.tool_calls)?response.tool_calls:(Array.isArray(message.tool_calls)?message.tool_calls:[]);
+  if(!calls.length&&content){
+   try{
+    const parsed=JSON.parse(content);
+    if(parsed&&allowedNames.has(String(parsed.name||"")))calls=[parsed];
+    else if(Array.isArray(parsed?.tool_calls))calls=parsed.tool_calls;
+   }catch{}
+  }
   if(!calls.length){
    await audit(env,req,"ziyu_chat","owner","Owner Agent response");
    return {reply:content||"Saya belum berhasil menyusun jawaban. Coba pecah instruksi menjadi satu tugas.",actions:await getPendingZiyuActions(env)};
   }
-  const normalized=calls.map((call,index)=>{
+  const normalized=calls.map(call=>{
    const fn=call.function||call;
-   const name=String(fn.name||"");
-   let args=fn.arguments??{};
+   const name=String(fn.name||call.name||"");
+   let args=fn.arguments??call.arguments??{};
    if(typeof args==="string"){try{args=JSON.parse(args);}catch{args={};}}
-   const id=String(call.id||("ziyu_"+turn+"_"+index+"_"+randomHex(4)));
-   return {id,name,args:args&&typeof args==="object"?args:{}};
+   return {name,args:args&&typeof args==="object"?args:{}};
   });
-  const allowedCalls=normalized.slice(0,Math.max(0,8-callsUsed));
-  if(!allowedCalls.length)break;
-  messages.push({role:"assistant",content:content||null,tool_calls:allowedCalls.map(call=>({id:call.id,type:"function",function:{name:call.name,arguments:JSON.stringify(call.args)}}))});
+  const allowedCalls=normalized.filter(call=>allowedNames.has(call.name)).slice(0,Math.max(0,8-callsUsed));
+  if(!allowedCalls.length)throw new Error("Model returned no permitted tool call.");
   for(const call of allowedCalls){
    let output;
-   try{output=await executeZiyuTool(call.name,call.args,env,req);}catch(error){output={ok:false,error:String(error.message||error).slice(0,500)};}
-   messages.push({role:"tool",tool_call_id:call.id,name:call.name,content:JSON.stringify(output).slice(0,16000)});
+   try{output=await executeZiyuTool(call.name,call.args,env,req);}
+   catch(error){output={ok:false,error:safeZiyuError(error)};}
+   messages.push({role:"assistant",content:JSON.stringify({name:call.name,arguments:call.args})});
+   messages.push({role:"tool",content:JSON.stringify(output).slice(0,16000)});
   }
   callsUsed+=allowedCalls.length;
-  if(allowedCalls.length<normalized.length||callsUsed>=8)break;
+  if(callsUsed>=8||allowedCalls.length<normalized.length)break;
  }
- const final=await env.AI.run(ZIYU_MODEL,{messages,tools:[],max_tokens:1800,temperature:0.2});
+ const final=await runOwnerAI(env,{messages,tools:[],max_tokens:1800,temperature:0.2});
  const finalContent=final?.choices?.[0]?.message?.content||final?.response||"Saya sudah mencapai batas langkah operasi dalam satu permintaan. Lihat usulan yang menunggu persetujuan, atau lanjutkan dengan instruksi berikutnya.";
  await audit(env,req,"ziyu_chat","owner","Owner Agent completed tool cycle");
  return {reply:String(finalContent),actions:await getPendingZiyuActions(env)};
@@ -427,7 +454,7 @@ async function handle(req,env){
   const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM regen_owner_audit WHERE action='ziyu_chat' AND ip_hash=? AND created_at>=datetime('now','-1 minute')").bind(ih).first();
   if(Number(recent?.n||0)>=12)return json({error:"Ziyu rate limit reached. Try again in a minute."},429);
   let b;try{b=await readBody(req);}catch{return json({error:"Invalid Ziyu request."},400);}
-  try{return json(await runOwnerZiyu(env,req,b));}catch(error){await audit(env,req,"ziyu_error","owner","Agent request failed");console.error("[owner-ziyu]",String(error&&error.message||error));return json({error:"Ziyu request failed. Check the Owner audit log for the reference."},502);}
+  try{return json(await runOwnerZiyu(env,req,b));}catch(error){const reference=randomHex(4),detail=safeZiyuError(error)||"Unknown AI or backend error";await audit(env,req,"ziyu_error","owner","ref:"+reference+" "+detail);console.error("[owner-ziyu]["+reference+"]",detail);return json({error:"Ziyu request failed. Reference: "+reference,reference,detail},502);}
  }
  if(url.pathname==="/api/ziyu/actions"&&method==="GET"){
   const a=await requireOwner(req,env);if(a.response)return a.response;
