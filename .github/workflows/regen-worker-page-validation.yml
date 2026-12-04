@@ -1,0 +1,42 @@
+name: ReGen Worker page validation
+
+on:
+  push:
+    branches: [feature/game-pipeline-v1]
+    paths:
+      - "infra/workers/**"
+      - ".github/scripts/validate-worker-pages.mjs"
+      - ".github/workflows/regen-worker-page-validation.yml"
+  pull_request:
+    paths:
+      - "infra/workers/**"
+      - ".github/scripts/validate-worker-pages.mjs"
+      - ".github/workflows/regen-worker-page-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  worker-pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out ReGen source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check Worker module syntax
+        run: |
+          set -euo pipefail
+          node --check infra/workers/owner/worker.js
+          node --check infra/workers/community/worker.js
+          node --check infra/workers/api/worker.js
+          node --check infra/workers/engine/worker.js
+
+      - name: Render Worker homepages and validate inline scripts
+        run: node .github/scripts/validate-worker-pages.mjs
