@@ -363,15 +363,16 @@ const runOwnerZiyu=async(env,req,input)=>{
    const id=String(call.id||("ziyu_"+turn+"_"+index+"_"+randomHex(4)));
    return {id,name,args:args&&typeof args==="object"?args:{}};
   });
-  for(const call of normalized){
-   callsUsed++;
-   if(callsUsed>8)break;
+  const allowedCalls=normalized.slice(0,Math.max(0,8-callsUsed));
+  if(!allowedCalls.length)break;
+  messages.push({role:"assistant",content:content||null,tool_calls:allowedCalls.map(call=>({id:call.id,type:"function",function:{name:call.name,arguments:JSON.stringify(call.args)}}))});
+  for(const call of allowedCalls){
    let output;
    try{output=await executeZiyuTool(call.name,call.args,env,req);}catch(error){output={ok:false,error:String(error.message||error).slice(0,500)};}
-   messages.push({role:"assistant",content:null,tool_calls:[{id:call.id,type:"function",function:{name:call.name,arguments:JSON.stringify(call.args)}}]});
    messages.push({role:"tool",tool_call_id:call.id,name:call.name,content:JSON.stringify(output).slice(0,16000)});
   }
-  if(callsUsed>8)break;
+  callsUsed+=allowedCalls.length;
+  if(allowedCalls.length<normalized.length||callsUsed>=8)break;
  }
  const final=await env.AI.run(ZIYU_MODEL,{messages,tools:[],max_tokens:1800,temperature:0.2});
  const finalContent=final?.choices?.[0]?.message?.content||final?.response||"Saya sudah mencapai batas langkah operasi dalam satu permintaan. Lihat usulan yang menunggu persetujuan, atau lanjutkan dengan instruksi berikutnya.";
