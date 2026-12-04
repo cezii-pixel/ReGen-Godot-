@@ -83,7 +83,16 @@ jobs:
           const tableScope = source.slice(source.indexOf("const ZIYU_TABLES="), source.indexOf("const ZIYU_TOOLS="));
           if (tableScope.includes("community_settings")) throw new Error("Ziyu table scope must not expose community bootstrap secrets.");
           if (source.includes("ownerPanelMatch[1]")) throw new Error("Stale Owner popup matcher array access remains.");
-          console.log("Owner security and Store publishing checks passed.");
+          const agentStart = source.indexOf("const runOwnerZiyu=");
+          const agentEnd = source.indexOf("const page = nonce =>", agentStart);
+          const agent = source.slice(agentStart, agentEnd);
+          if (agentStart < 0 || agentEnd < 0) throw new Error("Owner Ziyu agent block missing.");
+          if (agent.includes("tool_call_id")) throw new Error("Legacy OpenAI tool_call_id exchange remains in Owner Ziyu.");
+          if (!agent.includes('messages.push({role:"assistant",content:JSON.stringify({name:call.name,arguments:call.args})})')) throw new Error("Owner Ziyu assistant tool call protocol is missing.");
+          if (!agent.includes('messages.push({role:"tool",content:JSON.stringify(output)')) throw new Error("Owner Ziyu tool response protocol is missing.");
+          if (!source.includes('ref:"+reference+" "+detail')) throw new Error("Owner Ziyu diagnostic reference is missing.");
+          if (!source.includes("const safeZiyuError=")) throw new Error("Owner Ziyu error redaction is missing.");
+          console.log("Owner security, Store publishing, and Ziyu tool protocol checks passed.");
           NODE
       - name: Check patch whitespace
         run: git diff --check
