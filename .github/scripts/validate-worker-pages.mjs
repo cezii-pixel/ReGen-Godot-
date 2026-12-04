@@ -34,14 +34,6 @@ for (const item of workerFiles) {
   const source = await readFile(resolve(process.cwd(), item.path), "utf8");
 
   try {
-    new Function(source);
-  } catch (error) {
-    errors += 1;
-    console.error("[worker syntax] " + item.path + ": " + error.message);
-    continue;
-  }
-
-  try {
     const encoded = Buffer.from(source).toString("base64");
     const moduleUrl = "data:text/javascript;base64," + encoded;
     const workerModule = await import(moduleUrl);
@@ -58,7 +50,7 @@ for (const item of workerFiles) {
     }
 
     const html = await response.text();
-    const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+    const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
     if (!scripts.length) {
       throw new Error("Homepage contains no inline JavaScript block.");
     }
