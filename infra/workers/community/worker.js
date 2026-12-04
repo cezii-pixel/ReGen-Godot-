@@ -935,7 +935,8 @@ async function apiRoute(request, env) {
     const auth = await requireModerator(request, env);
     if (auth.response) return auth.response;
     const rows = await env.DB.prepare(
-      "SELECT r.*,u.username AS reporter_username,u.display_name AS reporter_name,m.username AS moderator_username," +
+      "SELECT r.id,r.target_type,r.target_id,r.reporter_id,r.reason,r.status,r.moderator_id,r.moderator_reply,r.resolution,r.created_at,r.updated_at," +
+      "u.username AS reporter_username,u.display_name AS reporter_name,m.username AS moderator_username," +
       "CASE r.target_type WHEN 'post' THEN (SELECT title || ': ' || body FROM community_posts WHERE slug=r.target_id OR id=CAST(r.target_id AS INTEGER) LIMIT 1) " +
       "WHEN 'comment' THEN (SELECT body FROM community_comments WHERE id=CAST(r.target_id AS INTEGER) LIMIT 1) " +
       "WHEN 'room_message' THEN (SELECT body FROM community_room_messages WHERE id=CAST(r.target_id AS INTEGER) LIMIT 1) " +
