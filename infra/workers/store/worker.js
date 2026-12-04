@@ -22,7 +22,8 @@ const cors = (response) => {
   headers.set("access-control-allow-headers", "content-type");
   return new Response(response.body, { status: response.status, headers });
 };
-const safeHttpsUrl = (value) => { try { const url = new URL(String(value || "")); return url.protocol === "https:" && !url.username && !url.password ? url.toString() : ""; } catch { return ""; } };\nconst escapeHtml = (value) => String(value ?? "").replace(/[&<>"]/g, (char) => {
+const safeHttpsUrl = (value) => { try { const url = new URL(String(value || "")); return url.protocol === "https:" && !url.username && !url.password ? url.toString() : ""; } catch { return ""; } };
+const escapeHtml = (value) => String(value ?? "").replace(/[&<>"]/g, (char) => {
   if (char === "&") return "&amp;";
   if (char === "<") return "&lt;";
   if (char === ">") return "&gt;";
@@ -175,7 +176,9 @@ async function route(request, env) {
     if (parts.length !== 3 || !publisherSlug || !assetSlug) return page("Store listing not found", '<section class="detail"><h1>Asset not found</h1><p class="muted">This package link is invalid.</p><a href="/explore">Back to Store</a></section>');
     const row = await env.DB.prepare("SELECT a.*, p.name AS publisher_name FROM assets a JOIN publishers p ON p.id = a.publisher_id WHERE a.slug = ? AND p.slug = ? AND a.status = 'published' LIMIT 1").bind(assetSlug, publisherSlug).first();
     if (!row) return page("Store listing not found", '<section class="detail"><h1>Asset not found</h1><p class="muted">This package may be unpublished or its link is outdated.</p><a href="/explore">Back to Store</a></section>');
-    const sourceHref = safeHttpsUrl(row.source_url);\n    const licenseHref = safeHttpsUrl(row.license_url);\n    const sourceLink = sourceHref ? '<p>Original project: <a href="' + escapeHtml(sourceHref) + '" rel="noopener noreferrer">Open source ↗</a></p>' : "";
+    const sourceHref = safeHttpsUrl(row.source_url);
+    const licenseHref = safeHttpsUrl(row.license_url);
+    const sourceLink = sourceHref ? '<p>Original project: <a href="' + escapeHtml(sourceHref) + '" rel="noopener noreferrer">Open source ↗</a></p>' : "";
     const releases = await env.DB.prepare("SELECT version,compat_min,compat_max,download_key,sha256 FROM releases WHERE asset_id=? ORDER BY created_at DESC").bind(row.id).all();
     const releasesHtml = (releases.results || []).map(release => '<p>Version ' + escapeHtml(release.version) + ' · Godot ' + escapeHtml(release.compat_min) + '–' + escapeHtml(release.compat_max) + ' · <a href="/api/v1/downloads/' + encodeURIComponent(release.download_key) + '">Download ZIP ↗</a> · SHA-256 <code>' + escapeHtml(release.sha256) + '</code></p>').join("");
     return page(row.name, `<article class="detail"><div class="crumb"><a href="/explore">ReGen Store</a> / ${escapeHtml(row.publisher_name)}</div><div class="eyebrow">${escapeHtml(row.asset_type === "template" ? "Template details" : row.item_kind === "plugin" ? "Plugin details" : "Asset details")}</div><h1>${escapeHtml(row.name)}</h1><div class="detail-meta"><span class="meta-chip">By ${escapeHtml(row.publisher_name)}</span><span class="meta-chip">${escapeHtml(row.item_kind === "plugin" ? "Plugin" : row.asset_type === "template" ? "Template" : "Asset")}</span><span class="meta-chip">${escapeHtml(row.category || "General")}</span><span class="meta-chip">${escapeHtml(row.license_type)}</span></div><p class="description">${escapeHtml(row.description)}</p><section class="detail-panel"><strong>Source & licensing</strong><p>License: ${licenseHref ? '<a href="'+escapeHtml(licenseHref)+'" rel="noopener noreferrer">View '+escapeHtml(row.license_type)+' terms ↗</a>' : escapeHtml(row.license_type)}</p>${sourceLink}${releasesHtml || "<p>Package release is not available yet.</p>"}<p>Install this package from the ReGen Editor Store. Check engine compatibility and license terms before use.</p></section></article>`);
@@ -205,7 +208,8 @@ async function route(request, env) {
   }
   if (apiPath.startsWith("/search/query")) {
     const query = (url.searchParams.get("query") || "").trim().slice(0, 120);
-    const requestedPage = Number.parseInt(url.searchParams.get("page") || "1", 10);\n    const page = Number.isFinite(requestedPage) ? Math.max(1, Math.min(1000, requestedPage)) : 1;
+    const requestedPage = Number.parseInt(url.searchParams.get("page") || "1", 10);
+    const page = Number.isFinite(requestedPage) ? Math.max(1, Math.min(1000, requestedPage)) : 1;
     const limit = 24;
     const offset = (page - 1) * limit;
     const type = url.searchParams.get("type");
