@@ -41,4 +41,5 @@ runs:
         scons --directory=./godot-cpp/test \
           "gdextension_dir=${{ github.workspace }}" \
           ${{ inputs.scons-flags }} \
+          MAXLINELENGTH=32768 \
           'ARCOM=${TEMPFILE("$AR $ARFLAGS $TARGET $SOURCES")}'
