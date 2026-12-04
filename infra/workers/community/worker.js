@@ -1229,7 +1229,8 @@ export default {
  async fetch(request,env){
   const response=await (async()=>{
    const url=new URL(request.url),path=url.pathname;
-   if(url.protocol==="http:")return Response.redirect(url.toString(),301);
+   let visitorScheme="";try{visitorScheme=String(JSON.parse(request.headers.get("cf-visitor")||"{}").scheme||"").toLowerCase();}catch{}
+   if(url.protocol==="http:"||visitorScheme==="http"){url.protocol="https:";return Response.redirect(url.toString(),301);}
    if(path==="/favicon.svg")return new Response(FAVICON,{headers:{"content-type":"image/svg+xml","cache-control":"public,max-age=86400"}});
    if(path==="/healthz")return json({service:"regen-community",status:"ok",version:"2.0.0",browser:Boolean(env.BROWSER)});
    if(path.startsWith("/api/")){
