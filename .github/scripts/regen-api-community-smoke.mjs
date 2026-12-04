@@ -40,6 +40,7 @@ if(!Array.isArray(topics)||topics.length<6)throw new Error("Community topics are
 const postsResponse=await request(COMMUNITY+"/api/posts");
 const posts=Array.isArray(postsResponse)?postsResponse:postsResponse.posts;
 if(!Array.isArray(posts)||!posts.some(post=>post.slug==="welcome-to-regen-community"))throw new Error("Community welcome post is missing");
-const communityChat=await request(COMMUNITY+"/api/ziyu/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({messages:[{role:"user",content:"Balas singkat: Ziyu Community aktif."}]})});
-if(!communityChat.reply)throw new Error("Community Ziyu returned no answer");
-console.log(JSON.stringify({api:"ok",keyIssuance:"ok",mcpTools:names,ziyu:"ok",community:"ok",communityTopics:topics.length,communityPosts:posts.length,communityZiyu:"ok"},null,2));
+const communityChatResponse=await fetch(COMMUNITY+"/api/ziyu/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({messages:[{role:"user",content:"Balas singkat: Ziyu Community aktif."}]})});
+const communityChat=await communityChatResponse.json();
+if(communityChatResponse.status!==401||communityChat.error!=="Sign in to continue.")throw new Error("Community Ziyu did not enforce member authentication");
+console.log(JSON.stringify({api:"ok",keyIssuance:"ok",mcpTools:names,ziyu:"ok",community:"ok",communityTopics:topics.length,communityPosts:posts.length,communityZiyu:"auth-protected"},null,2));
