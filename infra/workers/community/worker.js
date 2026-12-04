@@ -994,9 +994,11 @@ export default {
    catch(error){const traceId=crypto.randomUUID();console.error("[regen-community-api]",traceId,path,error&&error.message?error.message:error);return fail("Community service error. Reference: "+traceId,500);}
   }
   if(request.method!=="GET"&&request.method!=="HEAD")return fail("Method not allowed.",405);
-  if(path==="/"||path==="/index.html"||/^\/owner\/[A-Za-z0-9_-]{24,}\/?$/.test(path))const nonce=crypto.randomUUID().replace(/-/g,"");
-    const safePage=page.replace(/<script\\b/gi,'<script nonce="'+nonce+'');
+    if(path==="/"||path==="/index.html"||/^\/owner\/[A-Za-z0-9_-]{24,}\/?$/.test(path)){
+    const nonce=crypto.randomUUID().replace(/-/g,"");
+    const safePage=page.replace(/<script\b/gi,'<script nonce="'+nonce+'"');
     return new Response(safePage,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","x-frame-options":"DENY","referrer-policy":"no-referrer","strict-transport-security":"max-age=31536000; includeSubDomains","permissions-policy":"camera=(),microphone=(),geolocation=()","content-security-policy":"default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'nonce-"+nonce+"'; connect-src 'self'; object-src 'none'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'"}});
+  }
   return fail("Not found.",404);
  }
 };
