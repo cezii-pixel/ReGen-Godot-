@@ -342,7 +342,9 @@ async function route(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.protocol === "http:") {
+    let visitorScheme = "";
+    try { visitorScheme = String(JSON.parse(request.headers.get("cf-visitor") || "{}").scheme || "").toLowerCase(); } catch {}
+    if (url.protocol === "http:" || visitorScheme === "http") {
       url.protocol = "https:";
       return Response.redirect(url.toString(),301);
     }
