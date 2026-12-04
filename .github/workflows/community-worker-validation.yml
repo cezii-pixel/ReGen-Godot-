@@ -52,6 +52,28 @@ jobs:
           console.log(`Validated ${scripts.length} embedded browser script(s).`);
           NODE
 
+      - name: Validate portrait layout and Ziyu tool protocol
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const source = fs.readFileSync("infra/workers/community/worker.js", "utf8");
+          const line = source.split("\\n").find(item => item.startsWith("const page="));
+          if (!line) throw new Error("Community page template is missing.");
+          const start = line.indexOf('="') + 1;
+          const end = line.lastIndexOf('".replace');
+          if (start < 1 || end <= start) throw new Error("Community page template wrapper is invalid.");
+          const page = JSON.parse(line.slice(start, end + 1));
+          const css = page.match(/<style>([\\s\\S]*?)<\\/style>/i)?.[1] || "";
+          for (const token of ["overflow-x:hidden", "min-width:0", "@media(max-width:780px)", "@media(max-width:430px)", "safe-area-inset-bottom", "prefers-reduced-motion:reduce", ".mobile-nav", ".admin-ziyu-form"]) {
+            if (!css.includes(token)) throw new Error("Missing Community responsive rule: " + token);
+          }
+          for (const token of ['history.push({role:"assistant",content:JSON.stringify({name,arguments:args})})', 'history.push({role:"tool",content:JSON.stringify(output)']) {
+            if (!source.includes(token)) throw new Error("Community Ziyu tool exchange is missing: " + token);
+          }
+          if (source.includes("tool_call_id:String(call.id") || source.includes("tool_call_id:call.id")) throw new Error("Legacy tool_call_id exchange remains in Community Ziyu.");
+          console.log("Community portrait layout and Workers AI tool protocol checks passed.");
+          NODE
+
       - name: Verify social routes and schema coverage
         run: |
           node --input-type=module <<'NODE'
