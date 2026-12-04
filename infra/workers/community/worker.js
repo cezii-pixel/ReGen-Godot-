@@ -860,14 +860,14 @@ async function apiRoute(request, env) {
     if (auth.response) return auth.response;
     return json({actions:await getCommunityZiyuActions(env)});
   }
-  const communityAction = path.match(/^\\/api\\/admin\\/ziyu\\/actions\\/([a-f0-9]{24})$/);
-  if (communityAction && method === "POST") {
+  const communityAction = path.startsWith("/api/admin/ziyu/actions/") ? path.slice("/api/admin/ziyu/actions/".length) : "";
+  if (communityAction && /^[a-f0-9]{24}$/.test(communityAction) && method === "POST") {
     const auth = await requireModerator(request, env);
     if (auth.response) return auth.response;
     if (auth.user.role !== "admin") return fail("Only an Admin can approve Ziyu operations.",403);
     const body = await readJson(request);
     if (!["approve","reject"].includes(body.decision)) return fail("Decision must be approve or reject.");
-    const row = await env.DB.prepare("SELECT id,action_json,summary,status,expires_at FROM community_ziyu_actions WHERE id=?").bind(communityAction[1]).first();
+    const row = await env.DB.prepare("SELECT id,action_json,summary,status,expires_at FROM community_ziyu_actions WHERE id=?").bind(communityAction).first();
     if (!row || row.status !== "pending") return fail("Pending action not found or already processed.",404);
     if (Date.parse(row.expires_at) <= Date.now()) { await env.DB.prepare("UPDATE community_ziyu_actions SET status='expired' WHERE id=?").bind(row.id).run(); return fail("Proposal expired. Ask Ziyu to prepare it again.",410); }
     if (body.decision === "reject") {
@@ -905,8 +905,8 @@ async function apiRoute(request, env) {
     await env.DB.prepare("INSERT INTO community_moderation_events(actor_id,action,target_type,target_id,note) VALUES(?,?,?,?,?)").bind(auth.user.id,"popup_created","admin_popup",id,title).run();
     return json({saved:true,id},201);
   }
-  const popupAdmin = path.match(/^\\/api\\/admin\\/popups\\/([a-f0-9]{24})$/);
-  if (popupAdmin && method === "PATCH") {
+  const popupAdmin = path.startsWith("/api/admin/popups/") ? path.slice("/api/admin/popups/".length) : "";
+  if (popupAdmin && /^[a-f0-9]{24}$/.test(popupAdmin) && method === "PATCH") {
     const auth = await requireModerator(request, env);
     if (auth.response) return auth.response;
     if (auth.user.role !== "admin") return fail("Only an Admin can edit internal pop-ups.",403);
@@ -917,11 +917,11 @@ async function apiRoute(request, env) {
     await env.DB.prepare("INSERT INTO community_moderation_events(actor_id,action,target_type,target_id,note) VALUES(?,?,?,?,?)").bind(auth.user.id,"popup_updated","admin_popup",popupAdmin[1],title).run();
     return json({saved:true});
   }
-  if (popupAdmin && method === "DELETE") {
+  if (popupAdmin && /^[a-f0-9]{24}$/.test(popupAdmin) && method === "DELETE") {
     const auth = await requireModerator(request, env);
     if (auth.response) return auth.response;
     if (auth.user.role !== "admin") return fail("Only an Admin can delete internal pop-ups.",403);
-    const found = await env.DB.prepare("SELECT id FROM community_admin_popups WHERE id=?").bind(popupAdmin[1]).first();
+    const found = await env.DB.prepare("SELECT id FROM community_admin_popups WHERE id=?").bind(popupAdmin).first();
     if (!found) return fail("Popup not found.",404);
     await env.DB.prepare("DELETE FROM community_admin_popups WHERE id=?").bind(popupAdmin[1]).run();
     await env.DB.prepare("INSERT INTO community_moderation_events(actor_id,action,target_type,target_id,note) VALUES(?,?,?,?,?)").bind(auth.user.id,"popup_deleted","admin_popup",popupAdmin[1],"Popup deleted").run();
