@@ -462,7 +462,8 @@ async function handle(req,env){
  }
 
 
- if(url.pathname.match(/^\/api\/store\/assets\/([0-9]+)\/status$/)&&method==="POST"){
+ // Store publishing controls stay Owner-authenticated and reject releases without persisted package files.
+if(url.pathname.match(/^\/api\/store\/assets\/([0-9]+)\/status$/)&&method==="POST"){
   const a=await requireOwner(req,env,true);if(a.response)return a.response;
   let b;try{b=await readBody(req);}catch{return json({error:"Invalid Store status request."},400);}
   const match=url.pathname.match(/^\/api\/store\/assets\/([0-9]+)\/status$/);
