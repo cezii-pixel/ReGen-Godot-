@@ -320,7 +320,7 @@ async function handle(req,env){
   let b;try{b=await readBody(req);}catch{return json({error:"Invalid panel payload."},400);}
   const title=String(b.title||"").trim(),body=String(b.body||"").trim(),accent=String(b.accent||"blue");
   if(title.length<2||title.length>80||body.length>3000||!["blue","teal","amber"].includes(accent))return json({error:"Panel title, body, or accent is invalid."},400);
-  const update=await env.DB.prepare("UPDATE regen_owner_panels SET title=?,body=?,accent=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(title,body,accent,ownerPanelMatch[1]).run();
+  const update=await env.DB.prepare("UPDATE regen_owner_panels SET title=?,body=?,accent=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(title,body,accent,ownerPanelMatch).run();
   if(Number(update?.meta?.changes||0)<1)return json({error:"Panel not found."},404);
   await audit(env,req,"panel_updated","owner",title);
   return json({saved:true});
@@ -329,7 +329,7 @@ async function handle(req,env){
   const a=await requireOwner(req,env,true);if(a.response)return a.response;
   const row=await env.DB.prepare("SELECT title FROM regen_owner_panels WHERE id=?").bind(ownerPanelMatch).first();
   if(!row)return json({error:"Panel not found."},404);
-  await env.DB.prepare("DELETE FROM regen_owner_panels WHERE id=?").bind(ownerPanelMatch[1]).run();
+  await env.DB.prepare("DELETE FROM regen_owner_panels WHERE id=?").bind(ownerPanelMatch).run();
   await audit(env,req,"panel_deleted","owner",row.title);
   return json({deleted:true});
  }
