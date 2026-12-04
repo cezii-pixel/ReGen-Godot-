@@ -61,7 +61,11 @@ func _install_file(source_path: String, expected_sha256: String = "", destinatio
 	if directory_error != OK and directory_error != ERR_ALREADY_EXISTS:
 		source.close()
 		return {"ok": false, "error": "Could not create the local model directory."}
-	var available_space := DirAccess.get_space_left(ProjectSettings.globalize_path(destination_directory))
+	var available_space := -1
+var destination_directory_access := DirAccess.open(ProjectSettings.globalize_path(destination_directory))
+if destination_directory_access != null:
+	available_space = destination_directory_access.get_space_left()
+	destination_directory_access = null
 	if available_space >= 0 and available_space < total + MIN_FREE_SPACE_RESERVE:
 		source.close()
 		return {
