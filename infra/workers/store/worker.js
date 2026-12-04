@@ -170,10 +170,15 @@ async function route(request, env) {
   }
   if (path.startsWith("/asset/")) {
     const parts = path.split("/").filter(Boolean);
-    const assetSlug = slug(parts[parts.length - 1]);
-    const row = await env.DB.prepare("SELECT a.*, p.name AS publisher_name FROM assets a JOIN publishers p ON p.id = a.publisher_id WHERE a.slug = ? AND a.status = 'published' LIMIT 1").bind(assetSlug).first();
-    if (!row) return page("Store listing not found", '<section class="detail"><h1>Asset not found</h1><p class="muted">This package may be unpublished or its link is outdated.</p><a href="/">Back to Store</a></section>');
-    return page(row.name, `<article class="detail"><div class="crumb"><a href="/">ReGen Store</a> / ${escapeHtml(row.publisher_name)}</div><div class="eyebrow">${escapeHtml(row.asset_type === "template" ? "Template details" : row.item_kind === "plugin" ? "Plugin details" : "Asset details")}</div><h1>${escapeHtml(row.name)}</h1><div class="detail-meta"><span class="meta-chip">By ${escapeHtml(row.publisher_name)}</span><span class="meta-chip">${escapeHtml(row.item_kind === "plugin" ? "Plugin" : row.asset_type === "template" ? "Template" : "Asset")}</span><span class="meta-chip">${escapeHtml(row.category || "General")}</span><span class="meta-chip">${escapeHtml(row.license_type)}</span></div><p class="description">${escapeHtml(row.description)}</p><section class="detail-panel"><strong>Source & licensing</strong><p>License: <a href="${escapeHtml(row.license_url)}" rel="noreferrer">View ${escapeHtml(row.license_type)} terms ↗</a></p><p>Original project: <a href="${escapeHtml(row.source_url)}" rel="noreferrer">Open source ↗</a></p><p>Install this package from the ReGen Editor Store. Check engine compatibility and license terms before use.</p></section></article>`);
+    const publisherSlug = slug(parts[1] || "");
+    const assetSlug = slug(parts[2] || "");
+    if (parts.length !== 3 || !publisherSlug || !assetSlug) return page("Store listing not found", '<section class="detail"><h1>Asset not found</h1><p class="muted">This package link is invalid.</p><a href="/explore">Back to Store</a></section>');
+    const row = await env.DB.prepare("SELECT a.*, p.name AS publisher_name FROM assets a JOIN publishers p ON p.id = a.publisher_id WHERE a.slug = ? AND p.slug = ? AND a.status = 'published' LIMIT 1").bind(assetSlug, publisherSlug).first();
+    if (!row) return page("Store listing not found", '<section class="detail"><h1>Asset not found</h1><p class="muted">This package may be unpublished or its link is outdated.</p><a href="/explore">Back to Store</a></section>');
+    const sourceLink = /^https:\/\//i.test(String(row.source_url || "")) ? '<p>Original project: <a href="' + escapeHtml(row.source_url) + '" rel="noopener noreferrer">Open source ↗</a></p>' : "";
+    const releases = await env.DB.prepare("SELECT version,compat_min,compat_max,download_key,sha256 FROM releases WHERE asset_id=? ORDER BY created_at DESC").bind(row.id).all();
+    const releasesHtml = (releases.results || []).map(release => '<p>Version ' + escapeHtml(release.version) + ' · Godot ' + escapeHtml(release.compat_min) + '–' + escapeHtml(release.compat_max) + ' · <a href="/api/v1/downloads/' + encodeURIComponent(release.download_key) + '">Download ZIP ↗</a> · SHA-256 <code>' + escapeHtml(release.sha256) + '</code></p>').join("");
+    return page(row.name, `<article class="detail"><div class="crumb"><a href="/explore">ReGen Store</a> / ${escapeHtml(row.publisher_name)}</div><div class="eyebrow">${escapeHtml(row.asset_type === "template" ? "Template details" : row.item_kind === "plugin" ? "Plugin details" : "Asset details")}</div><h1>${escapeHtml(row.name)}</h1><div class="detail-meta"><span class="meta-chip">By ${escapeHtml(row.publisher_name)}</span><span class="meta-chip">${escapeHtml(row.item_kind === "plugin" ? "Plugin" : row.asset_type === "template" ? "Template" : "Asset")}</span><span class="meta-chip">${escapeHtml(row.category || "General")}</span><span class="meta-chip">${escapeHtml(row.license_type)}</span></div><p class="description">${escapeHtml(row.description)}</p><section class="detail-panel"><strong>Source & licensing</strong><p>License: <a href="${escapeHtml(row.license_url)}" rel="noopener noreferrer">View ${escapeHtml(row.license_type)} terms ↗</a></p>${sourceLink}${releasesHtml || "<p>Package release is not available yet.</p>"}<p>Install this package from the ReGen Editor Store. Check engine compatibility and license terms before use.</p></section></article>`);
   }
   if (path === "/api/v1" || path === "/api/v1/") {
     return json({ name: "ReGen Store", service: "ReGen Store Catalog API", api_version: "1", status: "online", catalog: "ReGen Curated" });
@@ -221,6 +226,8 @@ async function route(request, env) {
     }
     if (type === "1" || kind === "template") conditions.push("a.asset_type = 'template'");
     if (type === "0") conditions.push("a.asset_type != 'template'");
+    if (type === "plugin") conditions.push("a.item_kind = 'plugin'");
+    if (type === "asset") conditions.push("a.item_kind = 'asset' AND a.asset_type != 'template'");
     if (kind === "plugin") conditions.push("a.item_kind = 'plugin'");
     if (kind === "asset") conditions.push("a.item_kind = 'asset' AND a.asset_type != 'template'");
     if (kind === "template") conditions.push("a.asset_type = 'template'");
