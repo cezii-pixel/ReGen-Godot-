@@ -1212,24 +1212,40 @@ async function runCommunityZiyu(env,messages,mode="direct") {
   return String(final && (final.response || final.choices?.[0]?.message?.content) || "").trim();
 }
 
+const withCommunitySecurityHeaders=response=>{
+ const headers=new Headers(response.headers);
+ headers.set("strict-transport-security","max-age=31536000; includeSubDomains");
+ headers.set("x-content-type-options","nosniff");
+ headers.set("x-frame-options","DENY");
+ headers.set("referrer-policy","no-referrer");
+ headers.set("permissions-policy","camera=(), microphone=(), geolocation=()");
+ if(!headers.has("content-security-policy")){
+  headers.set("content-security-policy","default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests");
+ }
+ return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+};
+
 export default {
  async fetch(request,env){
-  const url=new URL(request.url),path=url.pathname;
-  if(url.protocol==="http:"){url.protocol="https:";return Response.redirect(url.toString(),301);}
-  if(path==="/favicon.svg")return new Response(FAVICON,{headers:{"content-type":"image/svg+xml","cache-control":"public,max-age=86400"}});
-  if(path==="/healthz")return json({service:"regen-community",status:"ok",version:"2.0.0",browser:Boolean(env.BROWSER)});
-  if(path.startsWith("/api/")){
-   await recordCommunityTraffic(env,"api");
-   try{return await apiRoute(request,env);}
-   catch(error){const traceId=crypto.randomUUID();console.error("[regen-community-api]",traceId,path,error&&error.message?error.message:error);return fail("Community service error. Reference: "+traceId,500);}
-  }
-  if(request.method!=="GET"&&request.method!=="HEAD")return fail("Method not allowed.",405);
-    if(path==="/"||path==="/index.html"||/^\/owner\/[A-Za-z0-9_-]{24,}\/?$/.test(path)){
+  const response=await (async()=>{
+   const url=new URL(request.url),path=url.pathname;
+   if(url.protocol==="http:")return Response.redirect(url.toString(),301);
+   if(path==="/favicon.svg")return new Response(FAVICON,{headers:{"content-type":"image/svg+xml","cache-control":"public,max-age=86400"}});
+   if(path==="/healthz")return json({service:"regen-community",status:"ok",version:"2.0.0",browser:Boolean(env.BROWSER)});
+   if(path.startsWith("/api/")){
+    await recordCommunityTraffic(env,"api");
+    try{return await apiRoute(request,env);}
+    catch(error){const traceId=crypto.randomUUID();console.error("[regen-community-api]",traceId,path,error&&error.message?error.message:error);return fail("Community service error. Reference: "+traceId,500);}
+   }
+   if(request.method!=="GET"&&request.method!=="HEAD")return fail("Method not allowed.",405);
+   if(path==="/"||path==="/index.html"||/^\/owner\/[A-Za-z0-9_-]{24,}\/?$/.test(path)){
     await recordCommunityTraffic(env,"page");
     const nonce=crypto.randomUUID().replace(/-/g,"");
     const safePage=page.replace(/<script\b/gi,'<script nonce="'+nonce+'"');
-    return new Response(safePage,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","x-frame-options":"DENY","referrer-policy":"no-referrer","strict-transport-security":"max-age=31536000; includeSubDomains","permissions-policy":"camera=(),microphone=(),geolocation=()","content-security-policy":"default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'nonce-"+nonce+"'; connect-src 'self'; object-src 'none'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'"}});
-  }
-  return fail("Not found.",404);
+    return new Response(safePage,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'nonce-"+nonce+"'; connect-src 'self'; object-src 'none'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'"}});
+   }
+   return fail("Not found.",404);
+  })();
+  return withCommunitySecurityHeaders(response);
  }
 };
