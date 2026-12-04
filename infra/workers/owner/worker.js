@@ -333,7 +333,7 @@ async function handle(req,env){
   await audit(env,req,"panel_deleted","owner",row.title);
   return json({deleted:true});
  }
-\n if(url.pathname==="/api/audit"&&method==="GET"){const a=await requireOwner(req,env);if(a.response)return a.response;const q=await env.DB.prepare("SELECT action,area,detail,created_at FROM regen_owner_audit ORDER BY id DESC LIMIT 100").all();return json({events:q.results||[]});}
+ if(url.pathname==="/api/audit"&&method==="GET"){const a=await requireOwner(req,env);if(a.response)return a.response;const q=await env.DB.prepare("SELECT action,area,detail,created_at FROM regen_owner_audit ORDER BY id DESC LIMIT 100").all();return json({events:q.results||[]});}
  return json({error:"Not found."},404);
 }
 export default {fetch:(req,env)=>handle(req,env).catch(()=>json({error:"Private control request failed."},500))};
