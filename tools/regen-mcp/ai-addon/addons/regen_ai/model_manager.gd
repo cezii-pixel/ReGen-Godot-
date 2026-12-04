@@ -71,7 +71,7 @@ func _install_file(source_path: String, expected_sha256: String = "", destinatio
 			"ok": false,
 			"error": "Not enough free storage to install this GGUF safely. Required: about " + str(int(ceil(float(total + MIN_FREE_SPACE_RESERVE) / (1024.0 * 1024.0)))) + " MiB including a safety reserve."
 		}
-var temporary_path := destination_path + ".installing"
+	var temporary_path := destination_path + ".installing"
 	var destination := FileAccess.open(temporary_path, FileAccess.WRITE)
 	if destination == null:
 		source.close()
