@@ -70,7 +70,11 @@ jobs:
             'OWNER_STORE_CATEGORIES',
             'STORE_LICENSES',
             `pre.textContent=String(file.content||'')`,
-            'url.pathname==="/api/store/summary"'
+            'url.pathname==="/api/store/summary"',
+            'url.pathname.match(/^\\/api\\/store\\/assets\\/',
+            'AS package_files',
+            'Saya sudah membaca seluruh source code',
+            'approve.disabled=!reviewed.checked'
           ];
           for (const token of required) {
             if (!source.includes(token)) throw new Error("Missing Owner security or Store capability: " + token);
