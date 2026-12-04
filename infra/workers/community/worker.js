@@ -830,6 +830,104 @@ async function apiRoute(request, env) {
     ).bind(auth.user.id).first();
     return json({ user: publicUser(updated) });
   }
+
+  if (path === "/api/admin/traffic" && method === "GET") {
+    const auth = await requireModerator(request, env);
+    if (auth.response) return auth.response;
+    const minutes = Math.max(15, Math.min(180, Number(url.searchParams.get("minutes") || 60)));
+    const since = new Date(Date.now() - minutes * 60000).toISOString().slice(0,16);
+    const [rows, reports] = await Promise.all([
+      env.DB.prepare("SELECT bucket,page_views,api_requests FROM community_traffic_minute WHERE bucket>=? ORDER BY bucket ASC LIMIT 180").bind(since).all(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM community_moderation_reports WHERE status IN ('open','reviewing')").first()
+    ]);
+    const series = rows.results || [];
+    const recent = series.filter(x => x.bucket >= new Date(Date.now()-5*60000).toISOString().slice(0,16));
+    return json({minutes,series,total_page_views:series.reduce((n,x)=>n+Number(x.page_views||0),0),total_api_requests:series.reduce((n,x)=>n+Number(x.api_requests||0),0),requests_5m:recent.reduce((n,x)=>n+Number(x.page_views||0)+Number(x.api_requests||0),0),open_reports:Number(reports && reports.n || 0)});
+  }
+  if (path === "/api/admin/ziyu/chat" && method === "POST") {
+    const auth = await requireModerator(request, env);
+    if (auth.response) return auth.response;
+    if (!env.AI) return fail("Workers AI is not configured.",503);
+    const body = await readJson(request);
+    const messages = Array.isArray(body.messages) ? body.messages.slice(-14).filter(x => x && ["user","assistant"].includes(x.role) && typeof x.content === "string").map(x => ({role:x.role,content:x.content.trim().slice(0,4000)})) : [];
+    const total = messages.reduce((n,x)=>n+x.content.length,0);
+    if (!messages.length || messages[messages.length-1].role !== "user" || total > 16000) return fail("A valid Ziyu message is required.",400);
+    try { return json(await runCommunityAdminZiyu(env,auth.user,messages)); }
+    catch(error) { console.error("[community-admin-ziyu]",String(error && error.message || error)); return fail("Ziyu Admin temporarily unavailable.",503); }
+  }
+  if (path === "/api/admin/ziyu/actions" && method === "GET") {
+    const auth = await requireModerator(request, env);
+    if (auth.response) return auth.response;
+    return json({actions:await getCommunityZiyuActions(env)});
+  }
+  const communityAction = path.match(/^\\/api\\/admin\\/ziyu\\/actions\\/([a-f0-9]{24})$/);
+  if (communityAction && method === "POST") {
+    const auth = await requireModerator(request, env);
+    if (auth.response) return auth.response;
+    if (auth.user.role !== "admin") return fail("Only an Admin can approve Ziyu operations.",403);
+    const body = await readJson(request);
+    if (!["approve","reject"].includes(body.decision)) return fail("Decision must be approve or reject.");
+    const row = await env.DB.prepare("SELECT id,action_json,summary,status,expires_at FROM community_ziyu_actions WHERE id=?").bind(communityAction[1]).first();
+    if (!row || row.status !== "pending") return fail("Pending action not found or already processed.",404);
+    if (Date.parse(row.expires_at) <= Date.now()) { await env.DB.prepare("UPDATE community_ziyu_actions SET status='expired' WHERE id=?").bind(row.id).run(); return fail("Proposal expired. Ask Ziyu to prepare it again.",410); }
+    if (body.decision === "reject") {
+      const result = await env.DB.prepare("UPDATE community_ziyu_actions SET status='rejected' WHERE id=? AND status='pending'").bind(row.id).run();
+      if (Number(result && result.meta && result.meta.changes || 0) < 1) return fail("Action already processed.",409);
+      await env.DB.prepare("INSERT INTO community_moderation_events(actor_id,action,target_type,target_id,note) VALUES(?,?,?,?,?)").bind(auth.user.id,"ziyu_action_rejected","admin_action",row.id,row.summary).run();
+      return json({rejected:true});
+    }
+    const claimed = await env.DB.prepare("UPDATE community_ziyu_actions SET status='processing' WHERE id=? AND status='pending'").bind(row.id).run();
+    if (Number(claimed && claimed.meta && claimed.meta.changes || 0) < 1) return fail("Action already processed.",409);
+    try {
+      const result = await applyCommunityZiyuAction(env,auth.user,JSON.parse(row.action_json));
+      const done = await env.DB.prepare("UPDATE community_ziyu_actions SET status='approved',applied_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'").bind(row.id).run();
+      if (Number(done && done.meta && done.meta.changes || 0) < 1) return fail("Could not finalize action. Check moderation audit.",409);
+      return json({approved:true,result});
+    } catch(error) {
+      await env.DB.prepare("UPDATE community_ziyu_actions SET status='pending' WHERE id=? AND status='processing'").bind(row.id).run();
+      return fail("Action was not applied: "+String(error && error.message || error).slice(0,220),400);
+    }
+  }
+  if (path === "/api/admin/popups" && method === "GET") {
+    const auth = await requireModerator(request, env);
+    if (auth.response) return auth.response;
+    const q = await env.DB.prepare("SELECT id,title,body,tone,created_at,updated_at FROM community_admin_popups ORDER BY updated_at DESC LIMIT 60").all();
+    return json({popups:q.results || []});
+  }
+  if (path === "/api/admin/popups" && method === "POST") {
+    const auth = await requireModerator(request, env);
+    if (auth.response) return auth.response;
+    if (auth.user.role !== "admin") return fail("Only an Admin can create internal pop-ups.",403);
+    const body = await readJson(request), title = String(body.title || "").trim(), content = String(body.body || "").trim(), tone = String(body.tone || "neutral");
+    if (title.length < 2 || title.length > 80 || content.length > 1800 || !["neutral","info","warning"].includes(tone)) return fail("Popup title, body, or tone is invalid.");
+    const id = crypto.randomUUID().replace(/-/g,"").slice(0,24);
+    await env.DB.prepare("INSERT INTO community_admin_popups(id,title,body,tone) VALUES(?,?,?,?)").bind(id,title,content,tone).run();
+    await env.DB.prepare("INSERT INTO community_moderation_events(actor_id,action,target_type,target_id,note) VALUES(?,?,?,?,?)").bind(auth.user.id,"popup_created","admin_popup",id,title).run();
+    return json({saved:true,id},201);
+  }
+  const popupAdmin = path.match(/^\\/api\\/admin\\/popups\\/([a-f0-9]{24})$/);
+  if (popupAdmin && method === "PATCH") {
+    const auth = await requireModerator(request, env);
+    if (auth.response) return auth.response;
+    if (auth.user.role !== "admin") return fail("Only an Admin can edit internal pop-ups.",403);
+    const body = await readJson(request), title = String(body.title || "").trim(), content = String(body.body || "").trim(), tone = String(body.tone || "neutral");
+    if (title.length < 2 || title.length > 80 || content.length > 1800 || !["neutral","info","warning"].includes(tone)) return fail("Popup title, body, or tone is invalid.");
+    const result = await env.DB.prepare("UPDATE community_admin_popups SET title=?,body=?,tone=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(title,content,tone,popupAdmin[1]).run();
+    if (Number(result && result.meta && result.meta.changes || 0) < 1) return fail("Popup not found.",404);
+    await env.DB.prepare("INSERT INTO community_moderation_events(actor_id,action,target_type,target_id,note) VALUES(?,?,?,?,?)").bind(auth.user.id,"popup_updated","admin_popup",popupAdmin[1],title).run();
+    return json({saved:true});
+  }
+  if (popupAdmin && method === "DELETE") {
+    const auth = await requireModerator(request, env);
+    if (auth.response) return auth.response;
+    if (auth.user.role !== "admin") return fail("Only an Admin can delete internal pop-ups.",403);
+    const found = await env.DB.prepare("SELECT id FROM community_admin_popups WHERE id=?").bind(popupAdmin[1]).first();
+    if (!found) return fail("Popup not found.",404);
+    await env.DB.prepare("DELETE FROM community_admin_popups WHERE id=?").bind(popupAdmin[1]).run();
+    await env.DB.prepare("INSERT INTO community_moderation_events(actor_id,action,target_type,target_id,note) VALUES(?,?,?,?,?)").bind(auth.user.id,"popup_deleted","admin_popup",popupAdmin[1],"Popup deleted").run();
+    return json({deleted:true});
+  }
+
   if (path === "/api/admin/users" && method === "GET") {
     const auth = await requireModerator(request, env);
     if (auth.response) return auth.response;
