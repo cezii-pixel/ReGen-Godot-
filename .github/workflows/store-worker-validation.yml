@@ -33,6 +33,7 @@ jobs:
           const source = fs.readFileSync("infra/workers/store/worker.js", "utf8");
           const required = [
             'url.protocol === "http:"',
+            'request.headers.get("cf-visitor")',
             "content-security-policy",
             "strict-transport-security",
             "x-frame-options",
