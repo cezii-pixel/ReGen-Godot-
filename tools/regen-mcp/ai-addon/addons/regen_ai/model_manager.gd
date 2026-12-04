@@ -56,7 +56,7 @@ func _install_file(source_path: String, expected_sha256: String = "", destinatio
 	if total < 1024 * 1024 or total > MAX_MODEL_BYTES:
 		source.close()
 		return {"ok": false, "error": "Model size must be between 1 MiB and 3 GiB."}
-		var destination_directory := destination_path.get_base_dir()
+	var destination_directory := destination_path.get_base_dir()
 	var directory_error := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(destination_directory))
 	if directory_error != OK and directory_error != ERR_ALREADY_EXISTS:
 		source.close()
@@ -65,7 +65,6 @@ func _install_file(source_path: String, expected_sha256: String = "", destinatio
 	var destination_directory_access := DirAccess.open(ProjectSettings.globalize_path(destination_directory))
 	if destination_directory_access != null:
 		available_space = destination_directory_access.get_space_left()
-		destination_directory_access = null
 	if available_space >= 0 and available_space < total + MIN_FREE_SPACE_RESERVE:
 		source.close()
 		return {
