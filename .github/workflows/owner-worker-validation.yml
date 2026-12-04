@@ -69,7 +69,7 @@ jobs:
             'status=\'published\'',
             'OWNER_STORE_CATEGORIES',
             'STORE_LICENSES',
-            'pre.textContent=String(file.content',
+            "pre.textContent=String(file.content',
             'url.pathname==="/api/store/summary"'
           ];
           for (const token of required) {
