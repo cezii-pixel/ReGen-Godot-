@@ -314,8 +314,8 @@ async function handle(req,env){
   await audit(env,req,"panel_created","owner",title);
   return json({saved:true,id},201);
  }
- const ownerPanelMatch=url.pathname.match(/^\\/api\\/owner\\/panels\\/([a-f0-9]{24})$/);
- if(ownerPanelMatch&&method==="PATCH"){
+ const ownerPanelMatch=url.pathname.startsWith("/api/owner/panels/")?url.pathname.slice("/api/owner/panels/".length):"";
+ if(ownerPanelMatch&&/^[a-f0-9]{24}$/.test(ownerPanelMatch)&&method==="PATCH"){
   const a=await requireOwner(req,env,true);if(a.response)return a.response;
   let b;try{b=await readBody(req);}catch{return json({error:"Invalid panel payload."},400);}
   const title=String(b.title||"").trim(),body=String(b.body||"").trim(),accent=String(b.accent||"blue");
@@ -325,9 +325,9 @@ async function handle(req,env){
   await audit(env,req,"panel_updated","owner",title);
   return json({saved:true});
  }
- if(ownerPanelMatch&&method==="DELETE"){
+ if(ownerPanelMatch&&/^[a-f0-9]{24}$/.test(ownerPanelMatch)&&method==="DELETE"){
   const a=await requireOwner(req,env,true);if(a.response)return a.response;
-  const row=await env.DB.prepare("SELECT title FROM regen_owner_panels WHERE id=?").bind(ownerPanelMatch[1]).first();
+  const row=await env.DB.prepare("SELECT title FROM regen_owner_panels WHERE id=?").bind(ownerPanelMatch).first();
   if(!row)return json({error:"Panel not found."},404);
   await env.DB.prepare("DELETE FROM regen_owner_panels WHERE id=?").bind(ownerPanelMatch[1]).run();
   await audit(env,req,"panel_deleted","owner",row.title);
