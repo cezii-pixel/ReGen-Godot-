@@ -139,7 +139,9 @@ const validateStorePlugin=async(env,input,reason)=>{
  let sourceUrl=String(input.source_url||"").trim();
  if(sourceUrl){
   let u;try{u=new URL(sourceUrl);}catch{throw new Error("Source URL is invalid.");}
-  if(u.protocol!=="https:"||u.username||u.password||u.hostname==="localhost"||u.hostname.endsWith(".local"))throw new Error("Source URL must be a public HTTPS URL.");
+  const host=u.hostname.toLowerCase().replace(/\.$/,"");
+  const blocked=host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||host.endsWith(".internal")||host.endsWith(".lan")||host.endsWith(".home")||host==="metadata.google.internal"||/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host)||host.includes(":");
+  if(u.protocol!=="https:"||u.username||u.password||blocked)throw new Error("Source URL must be a public HTTPS URL.");
  }
  const files=Array.isArray(input.files)?input.files:[];
  if(files.length<3||files.length>24)throw new Error("A plugin package must contain 3–24 files.");
@@ -154,7 +156,7 @@ const validateStorePlugin=async(env,input,reason)=>{
   if(!allowedExt.includes(ext)||seen.has(filePath))throw new Error("Unsupported or duplicate plugin file: "+filePath);
   if(content.length>48000)throw new Error("Plugin file exceeds 48 KiB: "+filePath);
   for(const pattern of secretPatterns){if(pattern.test(content))throw new Error("A credential-like value was found in "+filePath+". Remove secrets before publishing.");}
-  if(/\bOS\.(?:execute|execute_with_pipe|kill)\s*\(/.test(content)||/\bJavaScriptBridge\b/.test(content))throw new Error("Plugin contains a high-risk shell or browser bridge call and cannot be published automatically.");
+  if(/\bOS\.(?:execute|execute_with_pipe|kill|get_environment|shell_open)\s*\(/.test(content)||/\bJavaScriptBridge\b/.test(content)||/\b(?:HTTPRequest|HTTPClient|WebSocketPeer|TCPServer|UDPServer|ENetMultiplayerPeer|WebSocketMultiplayerPeer)\b/.test(content)||/FileAccess\.open\s*\(\s*["']user:\/\//.test(content))throw new Error("Plugin contains a high-risk command, network, environment or user-data access path. This v1 Store publishing workflow only accepts local-project plugins without those capabilities.");
   total+=OWNER_STORE_ENCODER.encode(content).length;
   if(total>160000)throw new Error("Plugin package exceeds 160 KiB total text.");
   seen.add(filePath);safe.push({path:filePath,content});
@@ -167,6 +169,7 @@ const validateStorePlugin=async(env,input,reason)=>{
  if(!publisher)throw new Error("Verified ReGen publisher is not configured.");
  const exists=await env.DB.prepare("SELECT id FROM assets WHERE slug=? LIMIT 1").bind(slug).first();
  if(exists)throw new Error("This Store slug already exists.");
+ safe.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
  const zip=ownerStoreZip(safe);
  const checksum=await ownerStoreSha(zip);
  return {kind:"store_plugin_publish",name,slug,description,category,version,license_type:license,license_url:STORE_LICENSES[license],source_url:sourceUrl,compat_min:compatMin,compat_max:compatMax,changes,files:safe,package_sha256:checksum,reason,summary:"Publikasikan plugin "+name+" ("+version+") ke ReGen Store · "+safe.length+" file · SHA-256 "+checksum.slice(0,16)+"…"};
