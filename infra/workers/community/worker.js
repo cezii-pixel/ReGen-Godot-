@@ -1068,7 +1068,7 @@ async function proposeCommunityZiyuAction(env,actor,args){
   const id=Number(args.id);if(!Number.isSafeInteger(id)||id<1||!["open","reviewing","resolved","dismissed"].includes(status))throw new Error("Target atau status laporan tidak valid.");
   const row=await env.DB.prepare("SELECT id FROM community_moderation_reports WHERE id=?").bind(id).first();if(!row)throw new Error("Laporan tidak ditemukan.");
   action={kind,id,status,note};summary="Ubah status laporan #"+id+" menjadi "+status;
- }else throw new Error("Tipe proposal tidak didukung.");
+ }else throw new Error("Jenis proposal tidak didukung.");
  const id=crypto.randomUUID().replace(/-/g,"").slice(0,24),expires=new Date(Date.now()+30*60*1000).toISOString();
  await env.DB.prepare("INSERT INTO community_ziyu_actions(id,action_json,summary,status,expires_at) VALUES(?,?,?,'pending',?)").bind(id,JSON.stringify(action),summary,expires).run();
  await env.DB.prepare("INSERT INTO community_moderation_events(actor_id,action,target_type,target_id,note) VALUES(?,?,?,?,?)").bind(actor.id,"ziyu_proposal",kind,String(action.id||action.username||""),note).run();
