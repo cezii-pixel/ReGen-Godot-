@@ -1,0 +1,85 @@
+name: ReGen AI Addon Validation
+
+on:
+  push:
+    branches: [feature/game-pipeline-v1]
+    paths:
+      - "tools/regen-mcp/ai-addon/**"
+      - ".github/workflows/regen-ai-addon-check.yml"
+  pull_request:
+    paths:
+      - "tools/regen-mcp/ai-addon/**"
+      - ".github/workflows/regen-ai-addon-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parse-and-load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Godot headless
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot"
+          curl -fsSL https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.5.1-stable_linux.x86_64"
+      - name: Parse scripts and load editor plugin
+        run: |
+          "$RUNNER_TEMP/godot/Godot_v4.5.1-stable_linux.x86_64" --headless --editor --path tools/regen-mcp/ai-addon --quit
+      - name: Test patch path guard and project configuration
+        run: |
+          "$RUNNER_TEMP/godot/Godot_v4.5.1-stable_linux.x86_64" --headless --path tools/regen-mcp/ai-addon --script res://tests/patch_guard_test.gd
+      - name: Test GGUF installer integrity and rollback
+        run: |
+          "$RUNNER_TEMP/godot/Godot_v4.5.1-stable_linux.x86_64" --headless --path tools/regen-mcp/ai-addon --script res://tests/model_manager_test.gd
+
+      - name: Verify provider credential handling and agent tool boundaries
+        run: |
+          grep -q 'api_key_edit.secret = true' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'provider_option.select(0)' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'config.get_value("provider", "mode", 0)' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'config.get_value("provider", "endpoint", LocalRuntime.SERVER_URL)' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'config.get_value("provider", "model", "local-model")' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+
+          test -f tools/regen-mcp/ai-addon/addons/regen_ai/patch_guard.gd
+          test -f tools/regen-mcp/ai-addon/addons/regen_ai/ziyu-icon.png
+          grep -q '"patch_guard.gd", "ziyu-icon.png"' tools/regen-mcp/agent.mjs
+          grep -q 'set_dock_tab_icon(panel_root, ZIYU_ICON)' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'var title_row := HBoxContainer.new()' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'Authorization: Bearer' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          ! grep -R -n 'set_value("provider", "api_key"' tools/regen-mcp/ai-addon/addons/regen_ai
+          grep -q 'MAX_AGENT_TOOL_CALLS' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'func _execute_agent_tool' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q '127.0.0.1:8080' tools/regen-mcp/ai-addon/addons/regen_ai/local_runtime.gd
+          grep -q 'inspect_node_properties' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'list_project_assets' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'inspect_resource' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'validate_project_resources' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'inspect_runtime_environment' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'func _run_agent_project_validation' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q '32 MiB inspection limit' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'http.timeout = 120.0' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'result == HTTPRequest.RESULT_TIMEOUT' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'health_wait_attempts >= 45' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'Cezii-pixel, also known as HighTry' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'result-first structure' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q '"max_tokens": 64' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q '".godot"]' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'var seen_paths: Dictionary = {}' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'duplicate path' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'elif error_value is String' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'func _validate_current_project' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'MIN_FREE_SPACE_RESERVE' tools/regen-mcp/ai-addon/addons/regen_ai/model_manager.gd
+          grep -q 'destination_directory_access.get_space_left()' tools/regen-mcp/ai-addon/addons/regen_ai/model_manager.gd
+          grep -q 'destination.get_error() != OK' tools/regen-mcp/ai-addon/addons/regen_ai/model_manager.gd
+          grep -q 'installed_size != total' tools/regen-mcp/ai-addon/addons/regen_ai/model_manager.gd
+          grep -q 'var installed_hasher := HashingContext.new()' tools/regen-mcp/ai-addon/addons/regen_ai/model_manager.gd
+          grep -q 'installed_digest != digest' tools/regen-mcp/ai-addon/addons/regen_ai/model_manager.gd
+          grep -q 'Installed model checksum does not match the source checksum' tools/regen-mcp/ai-addon/tests/model_manager_test.gd
+          grep -q 'EditorInterface.play_main_scene()' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'EditorInterface.play_current_scene()' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd
+          grep -q 'EditorInterface.stop_playing_scene()' tools/regen-mcp/ai-addon/addons/regen_ai/plugin.gd

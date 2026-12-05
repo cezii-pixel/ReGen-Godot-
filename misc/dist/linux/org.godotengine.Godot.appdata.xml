@@ -18,12 +18,6 @@
       notices. It is not an official Godot release.
     </p>
   </description>
-  <screenshots>
-    <screenshot type="default" width="1279" height="758">
-      <caption>Example of the Godot editor inherited as ReGen's upstream foundation</caption>
-      <image>https://docs.godotengine.org/en/stable/_images/introduction_editor.webp</image>
-    </screenshot>
-  </screenshots>
   <url type="homepage">https://github.com/cezii-pixel/ReGen-Godot-</url>
   <url type="bugtracker">https://github.com/cezii-pixel/ReGen-Godot-/issues</url>
   <url type="faq">https://docs.godotengine.org/en/latest/about/faq.html</url>

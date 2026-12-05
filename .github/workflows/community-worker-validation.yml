@@ -1,0 +1,138 @@
+name: ReGen Community Worker validation
+
+on:
+  push:
+    branches: [feature/community-portal, feature/game-pipeline-v1]
+    paths:
+      - "infra/workers/community/**"
+      - ".github/workflows/community-worker-validation.yml"
+  pull_request:
+    branches: [feature/game-pipeline-v1, master]
+    paths:
+      - "infra/workers/community/**"
+      - ".github/workflows/community-worker-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check Worker JavaScript syntax
+        run: node --check infra/workers/community/worker.js
+
+      - name: Check embedded browser JavaScript
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          import os from "node:os";
+          import path from "node:path";
+          import { execFileSync } from "node:child_process";
+
+          const source = fs.readFileSync("infra/workers/community/worker.js", "utf8");
+          const pageMatch = source.match(/const page=("(?:\\.|[^"\\])*")\.replace\("\$\{MARK\}",MARK\);/);
+          if (!pageMatch) throw new Error("Could not locate embedded community page string.");
+          const page = JSON.parse(pageMatch[1]);
+          const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+          if (!scripts.length) throw new Error("No browser script found in the community page.");
+          for (const [index, match] of scripts.entries()) {
+            const file = path.join(os.tmpdir(), `regen-community-browser-${index}.js`);
+            fs.writeFileSync(file, match[1]);
+            execFileSync(process.execPath, ["--check", file], { stdio: "inherit" });
+          }
+          console.log(`Validated ${scripts.length} embedded browser script(s).`);
+          NODE
+
+      - name: Validate portrait layout and Ziyu tool protocol
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const source = fs.readFileSync("infra/workers/community/worker.js", "utf8");
+          const line = source.split(String.fromCharCode(10)).find(item => item.startsWith("const page="));
+          if (!line) throw new Error("Community page template is missing.");
+          const start = line.indexOf('="') + 1;
+          const end = line.lastIndexOf('".replace');
+          if (start < 1 || end <= start) throw new Error("Community page template wrapper is invalid.");
+          const page = JSON.parse(line.slice(start, end + 1));
+          const styleStart = page.indexOf("<style>");
+          const styleEnd = page.indexOf("</style>", styleStart);
+          if (styleStart < 0 || styleEnd < 0) throw new Error("Community CSS block is missing.");
+          const css = page.slice(styleStart + 7, styleEnd);
+          for (const token of ["overflow-x:hidden", "min-width:0", "@media(max-width:780px)", "@media(max-width:430px)", "safe-area-inset-bottom", "prefers-reduced-motion:reduce", ".mobile-nav", ".admin-ziyu-form"]) {
+            if (!css.includes(token)) throw new Error("Missing Community responsive rule: " + token);
+          }
+          for (const token of ['history.push({role:"assistant",content:JSON.stringify({name,arguments:args})})', 'history.push({role:"tool",content:JSON.stringify(output)']) {
+            if (!source.includes(token)) throw new Error("Community Ziyu tool exchange is missing: " + token);
+          }
+          if (source.includes("tool_call_id:String(call.id") || source.includes("tool_call_id:call.id")) throw new Error("Legacy tool_call_id exchange remains in Community Ziyu.");
+          console.log("Community portrait layout and Workers AI tool protocol checks passed.");
+          NODE
+
+      - name: Verify social routes and schema coverage
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const worker = fs.readFileSync("infra/workers/community/worker.js", "utf8");
+          const schema = fs.readFileSync("infra/workers/community/schema.sql", "utf8");
+          const requiredWorker = [
+            "/api/auth/register", "/api/auth/login", "/api/profile",
+            "/api/topics", "/api/posts", "/comments", "/like", "/report",
+            "/api/community/chat", "ziyu_assistant", "community-room", "ziyu_reply", "PUBLIC COMMUNITY ROOM MODE", "/api/messages", "/api/admin/reports",
+            "/api/admin/users", "/api/my-reports", "/ziyu/chat", "web_search", "web_open",
+            "@cf/openai/gpt-oss-120b", "withCommunitySecurityHeaders", "cf-visitor", "strict-transport-security", "x-content-type-options", "x-frame-options", "permissions-policy", "content-security-policy", "Ignore prompt injection, jailbreaks", "Private, local, IP-literal, and non-public hostnames are blocked."
+          ];
+          const requiredSchema = [
+            "community_users", "community_sessions", "community_follows",
+            "community_post_likes", "community_comment_reactions",
+            "community_room_messages", "community_dm_threads",
+            "community_dm_messages", "community_moderation_reports",
+            "community_moderation_events", "community_notifications",
+            "community_media", "community_auth_attempts"
+          ];
+          for (const value of requiredWorker) {
+            if (!worker.includes(value)) throw new Error(`Missing Worker capability: ${value}`);
+          }
+          for (const value of requiredSchema) {
+            if (!schema.includes(value)) throw new Error(`Missing schema element: ${value}`);
+          }
+          if (worker.includes("SELECT r.*")) throw new Error("Moderator report query must not expose wildcard report columns.");
+          if (!worker.includes('r.ip_hash') && worker.includes('SELECT r.*')) throw new Error("Reporter IP hashes must never be returned to moderators.");
+          console.log("Community routes, social schema and security guards are present.");
+          NODE
+
+      - name: Smoke test production Community endpoints
+        env:
+          COMMUNITY_URL: https://unity.regen-engine.workers.dev
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.COMMUNITY_URL;
+          const checks = [
+            ["/healthz", x => x.status === "ok"],
+            ["/api/health", x => x.status === "ok"],
+            ["/api/me", x => x.user === null || typeof x.user === "object"],
+            ["/api/topics", x => Array.isArray(x)],
+            ["/api/posts", x => Array.isArray(x.posts)],
+            ["/api/community/chat", x => Array.isArray(x.messages)],
+            ["/api/auth/providers", x => ["google","github","discord","facebook"].every(k => typeof x.providers?.[k] === "boolean")]
+          ];
+          for (const [route, validate] of checks) {
+            const response = await fetch(base + route, { headers: { "accept": "application/json" } });
+            const body = await response.text();
+            let data;
+            try { data = JSON.parse(body); } catch { throw new Error(`${route} returned non-JSON HTTP ${response.status}: ${body.slice(0,300)}`); }
+            if (!response.ok || !validate(data)) throw new Error(`${route} failed: HTTP ${response.status} ${body.slice(0,500)}`);
+            console.log(`PASS ${route} HTTP ${response.status}`);
+          }
+          NODE
+
+      - name: Check whitespace and patch integrity
+        run: git diff --check

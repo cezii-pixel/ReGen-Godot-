@@ -2,6 +2,7 @@ name: ReGen MCP relay tests
 
 on:
   push:
+    branches: [master, feature/game-pipeline-v1]
     paths:
       - "tools/regen-mcp/**"
       - ".github/workflows/regen-mcp-relay-tests.yml"
@@ -28,5 +29,24 @@ jobs:
           node --check tools/regen-mcp/worker.js
           node --check tools/regen-mcp/relay-do.js
           node --check tools/regen-mcp/agent.mjs
+          node --check tools/regen-mcp/workspace-tools.mjs
+          node --check tools/regen-mcp/project-patch.mjs
+          bash -n tools/regen-mcp/install-termux.sh
+      - name: Verify Termux installer includes every local agent module
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+          const agent = await readFile("tools/regen-mcp/agent.mjs", "utf8");
+          const installer = await readFile("tools/regen-mcp/install-termux.sh", "utf8");
+          const modules = [...agent.matchAll(/from ["']\.\/([^"']+)["']/g)].map(match => match[1]);
+          if (!modules.length) throw new Error("No local agent module imports were found.");
+          const missing = modules.filter(name => !installer.includes(name));
+          if (missing.length) throw new Error("Termux installer is missing local modules: " + missing.join(", "));
+          console.log("Termux installer contains all " + modules.length + " local agent modules.");
+          NODE
+      - name: Test project search and inspection utilities
+        run: node --test tools/regen-mcp/workspace-tools.test.mjs
+      - name: Test reviewed multi-file patch transaction
+        run: node --test tools/regen-mcp/project-patch.test.mjs
       - name: Test relay authorization, pairing, and job isolation
         run: node --test tools/regen-mcp/test/relay-do.test.mjs

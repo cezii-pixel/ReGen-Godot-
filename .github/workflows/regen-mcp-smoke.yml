@@ -2,6 +2,11 @@ name: ReGen MCP smoke test
 
 on:
   push:
+    branches: [master]
+    paths:
+      - "tools/regen-mcp/**"
+      - ".github/workflows/regen-mcp-smoke.yml"
+  pull_request:
     paths:
       - "tools/regen-mcp/**"
       - ".github/workflows/regen-mcp-smoke.yml"
@@ -17,6 +22,23 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Check MCP JavaScript syntax
+        run: |
+          node --check tools/regen-mcp/worker.js
+          node --check tools/regen-mcp/worker.test.mjs
+          node --check tools/regen-mcp/relay-do.js
+          node --check tools/regen-mcp/agent.mjs
+          node --check tools/regen-mcp/engine-runner.mjs
+          node --check tools/regen-mcp/asset-import.mjs
+          node --check tools/regen-mcp/project-writer.mjs
+          node --check tools/regen-mcp/project-patch.mjs
+          node --check tools/regen-mcp/github-release.mjs
+          node --check tools/regen-mcp/blender-runner.mjs
+          node --check tools/regen-mcp/game-template.mjs
+
+      - name: Test fixed Godot runner command safety
+        run: node --test tools/regen-mcp/*.test.mjs tools/regen-mcp/test/*.test.mjs
 
       - name: Check Worker health endpoint
         run: |
@@ -50,7 +72,7 @@ jobs:
             -H 'MCP-Protocol-Version: 2025-11-25' \
             --data '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
             https://regen-engine-mcp.regen-engine.workers.dev/mcp | tee /tmp/tools.json
-          node -e "const x=require('/tmp/tools.json'); const n=(x.result?.tools||[]).map(t=>t.name); for(const t of ['regen_engine_info','regen_capabilities','regen_project_blueprint','regen_pair_device','regen_device_workspace','regen_device_list','regen_device_read','regen_device_write','regen_device_job_status','regen_unpair_device']) if(!n.includes(t)) process.exit(1)"
+          node -e "const x=require('/tmp/tools.json'); const n=(x.result?.tools||[]).map(t=>t.name); for(const t of ['regen_engine_info','regen_capabilities','regen_project_blueprint','regen_pair_device','regen_device_workspace','regen_device_list','regen_device_project_inspect','regen_device_search','regen_device_read','regen_device_write','regen_device_create_game_project','regen_device_create_project_files','regen_device_apply_patch','regen_device_asset_import','regen_device_build','regen_device_test_project','regen_device_engine_task','regen_device_debug_cycle','regen_device_blender_task','regen_device_publish_github_release','regen_device_job_status','regen_unpair_device']) if(!n.includes(t)) process.exit(1)"
 
       - name: Check project blueprint tool
         run: |
@@ -65,6 +87,16 @@ jobs:
             https://regen-engine-mcp.regen-engine.workers.dev/mcp | tee /tmp/blueprint.json
           node -e "const x=require('/tmp/blueprint.json'); const t=x.result?.content?.[0]?.text||''; if(!t.includes('blueprint_only') || !t.includes('Main2D.tscn')) process.exit(1)"
 
+
+      - name: Check deployed ReGen capabilities
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 30 \
+            -X POST -H 'content-type: application/json' \
+            -H 'accept: application/json, text/event-stream' \
+            --data '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"regen_capabilities","arguments":{}}}' \
+            https://regen-engine-mcp.regen-engine.workers.dev/mcp | tee /tmp/capabilities.json
+          node -e "const x=require('/tmp/capabilities.json'); const t=x.result?.content?.[0]?.text||''; if(!t.includes('Blender scene setup') || !t.includes('starter projects') || !t.includes('Automated game UI interaction')) process.exit(1)"
 
       - name: Test live device pairing and relay roundtrip
         env:
@@ -116,7 +148,25 @@ jobs:
           if (!complete.ok) throw new Error('Device result submission failed: ' + await complete.text());
           const status = await call(4,'regen_device_job_status',{job_id:queued.job_id});
           if (status.status !== 'completed' || status.result?.workspace !== 'CI test') throw new Error('MCP could not read completed job result.');
-          await call(5,'regen_unpair_device');
+
+          const game = await call(6,'regen_device_create_game_project',{title:'CI Starter',perspective:'3d',platform:'desktop'});
+          const gamePoll = await fetch(base + '/device/poll', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({deviceId,tokenHash:hash(token)})});
+          const gameJob = (await gamePoll.json()).job;
+          const gamePaths = (gameJob?.command?.files || []).map(file => file.path);
+          if (!game?.job_id || gameJob?.command?.type !== 'project_files' || !gamePaths.includes('project.godot') || !gamePaths.includes('scenes/Main3D.tscn')) throw new Error('Starter game project was not queued with expected files.');
+          await fetch(base + '/device/result', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({deviceId,tokenHash:hash(token),jobId:game.job_id,result:{approved:true,created:gamePaths}})});
+          const gameStatus = await call(7,'regen_device_job_status',{job_id:game.job_id});
+          if (gameStatus.status !== 'completed') throw new Error('Starter project job status did not complete.');
+
+          const blender = await call(8,'regen_device_blender_task',{operation:'setup_scene'});
+          const blenderPoll = await fetch(base + '/device/poll', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({deviceId,tokenHash:hash(token)})});
+          const blenderJob = (await blenderPoll.json()).job;
+          if (!blender?.job_id || blenderJob?.command?.type !== 'blender_task' || blenderJob.command.operation !== 'setup_scene') throw new Error('Blender task was not queued with the fixed operation.');
+          await fetch(base + '/device/result', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({deviceId,tokenHash:hash(token),jobId:blender.job_id,result:{success:true,operation:'setup_scene'}})});
+          const blenderStatus = await call(9,'regen_device_job_status',{job_id:blender.job_id});
+          if (blenderStatus.status !== 'completed') throw new Error('Blender task job status did not complete.');
+
+          await call(10,'regen_unpair_device');
           console.log('Paired relay roundtrip passed.');
           NODE
 

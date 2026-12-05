@@ -26,6 +26,7 @@ on:
       - "version.py"
       - "misc/logo/**"
       - ".github/workflows/regen-android-build.yml"
+      - "tools/regen-mcp/ai-addon/**"
   workflow_dispatch:
 
 permissions:
@@ -33,7 +34,7 @@ permissions:
 
 concurrency:
   group: regen-android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   android-arm64:
@@ -87,6 +88,36 @@ jobs:
             "ndk;29.0.14206865" \
             "cmake;3.22.1"
 
+      - name: Build bundled offline ReGen AI runtime (Android arm64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          LLAMA_COMMIT="616c931e4b6ea7dc8d3f59e2e056d056ffcbd8af"
+          git clone --filter=blob:none https://github.com/ggml-org/llama.cpp.git "$RUNNER_TEMP/llama.cpp"
+          git -C "$RUNNER_TEMP/llama.cpp" checkout "$LLAMA_COMMIT"
+          NDK="$ANDROID_HOME/ndk/29.0.14206865"
+          cmake -S "$RUNNER_TEMP/llama.cpp" -B "$RUNNER_TEMP/llama-android" \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-28 \
+            -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DLLAMA_BUILD_SERVER=ON \
+            -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DGGML_OPENMP=OFF \
+            -DGGML_LLAMAFILE=OFF \
+            -DGGML_VULKAN=OFF \
+            -DGGML_NATIVE=OFF
+          cmake --build "$RUNNER_TEMP/llama-android" --target llama-server --config Release -j2
+          SERVER="$RUNNER_TEMP/llama-android/bin/llama-server"
+          test -x "$SERVER"
+          mkdir -p platform/android/java/editor/src/main/jniLibs/arm64-v8a
+          install -m 755 "$SERVER" platform/android/java/editor/src/main/jniLibs/arm64-v8a/libregen_llama_server.so
+          readelf -h platform/android/java/editor/src/main/jniLibs/arm64-v8a/libregen_llama_server.so
+          echo "Bundled offline Android AI runtime built from llama.cpp $LLAMA_COMMIT."
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -134,21 +165,39 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk="$(find bin/android_editor_builds -maxdepth 1 -type f -name '*-debug.apk' -print -quit)"
+          apk=""
+          expected_package="com.regen.engine.editor.debug"
+          for candidate in bin/android_editor_builds/*-debug.apk; do
+            [ -f "$candidate" ] || continue
+            package="$("$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$candidate" | awk -F "'" '/^package: name=/ { print $2; exit }')"
+            if [ "$package" = "$expected_package" ]; then
+              apk="$candidate"
+              break
+            fi
+          done
           if [ -z "$apk" ]; then
-            echo "No Android editor APK was generated." >&2
-            find bin/android_editor_builds -maxdepth 2 -type f -print || true
+            echo "Default Android editor debug APK was not found (expected package: $expected_package)." >&2
+            for candidate in bin/android_editor_builds/*-debug.apk; do
+              [ -f "$candidate" ] || continue
+              "$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$candidate" | grep "^package: name=" || true
+            done
             exit 1
           fi
+          unzip -l "$apk" | grep -q "lib/arm64-v8a/libregen_llama_server.so"
           "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose "$apk"
-          package="$("$ANDROID_HOME/build-tools/36.1.0/apkanalyzer" manifest application-id "$apk")"
-          if [ "$package" != "com.regen.engine.editor.debug" ]; then
-            echo "Unexpected Android package ID: $package" >&2
-            exit 1
-          fi
           echo "Verified APK: $apk"
-          echo "Package ID: $package"
+          echo "Package ID: $expected_package"
           sha256sum bin/android_editor_builds/*.apk > bin/android_editor_builds/SHA256SUMS.txt
+
+      - name: Upload ReGen Android editor APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: regen-android-editor-arm64
+          path: |
+            bin/android_editor_builds/*.apk
+            bin/android_editor_builds/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Build ReGen Android debug export template (arm64-v8a)
         run: scons platform=android target=template_debug arch=arm64 generate_android_binaries=yes -j2
@@ -167,16 +216,6 @@ jobs:
           test -s bin/android_source.zip
           "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose bin/android_debug.apk
           "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose bin/android_release.apk
-
-      - name: Upload ReGen Android editor APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: regen-android-editor-arm64
-          path: |
-            bin/android_editor_builds/*.apk
-            bin/android_editor_builds/SHA256SUMS.txt
-          if-no-files-found: error
-          retention-days: 14
 
       - name: Upload ReGen Android export templates
         uses: actions/upload-artifact@v4

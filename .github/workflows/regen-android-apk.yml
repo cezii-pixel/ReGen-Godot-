@@ -1,18 +1,7 @@
 name: ReGen Android editor APK
 
 on:
-  push:
-    branches: [master]
-    paths:
-      - "SConstruct"
-      - "SCsub"
-      - "core/**"
-      - "editor/**"
-      - "modules/**"
-      - "platform/android/**"
-      - "thirdparty/**"
-      - "version.py"
-      - ".github/workflows/regen-android-apk.yml"
+  workflow_dispatch:
   pull_request:
     paths:
       - "SConstruct"
@@ -23,8 +12,10 @@ on:
       - "platform/android/**"
       - "thirdparty/**"
       - "version.py"
+      - "misc/logo/**"
+      - "tools/regen-mcp/ai-addon/**"
       - ".github/workflows/regen-android-apk.yml"
-  workflow_dispatch:
+      - ".github/workflows/regen-android-build.yml"
 
 permissions:
   contents: read
@@ -58,20 +49,67 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure preinstalled Android SDK
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Android SDK manager was not found in $SDK_ROOT." >&2
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --version
 
       - name: Install Android SDK packages
+        shell: bash
         run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager \
+          set -euo pipefail
+          sdkmanager --install \
             "platform-tools" \
             "platforms;android-36" \
             "build-tools;36.1.0" \
-            "ndk;29.0.14206865"
+            "ndk;29.0.14206865" \
+            "cmake;3.22.1"
+
+      - name: Build bundled offline ReGen AI runtime (Android arm64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          LLAMA_COMMIT="616c931e4b6ea7dc8d3f59e2e056d056ffcbd8af"
+          git clone --filter=blob:none https://github.com/ggml-org/llama.cpp.git "$RUNNER_TEMP/llama.cpp"
+          git -C "$RUNNER_TEMP/llama.cpp" checkout "$LLAMA_COMMIT"
+          NDK="$ANDROID_HOME/ndk/29.0.14206865"
+          cmake -S "$RUNNER_TEMP/llama.cpp" -B "$RUNNER_TEMP/llama-android" \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-28 \
+            -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DLLAMA_BUILD_SERVER=ON \
+            -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DGGML_OPENMP=OFF \
+            -DGGML_LLAMAFILE=OFF \
+            -DGGML_VULKAN=OFF \
+            -DGGML_NATIVE=OFF
+          cmake --build "$RUNNER_TEMP/llama-android" --target llama-server --config Release -j2
+          SERVER="$RUNNER_TEMP/llama-android/bin/llama-server"
+          test -x "$SERVER"
+          mkdir -p platform/android/java/editor/src/main/jniLibs/arm64-v8a
+          install -m 755 "$SERVER" platform/android/java/editor/src/main/jniLibs/arm64-v8a/libregen_llama_server.so
+          readelf -h platform/android/java/editor/src/main/jniLibs/arm64-v8a/libregen_llama_server.so
+          echo "Bundled offline Android AI runtime built from llama.cpp $LLAMA_COMMIT."
 
       - name: Install SCons and Zstandard
         run: python -m pip install --upgrade scons zstandard
+
+      - name: Install Android Swappy frame pacing library
+        run: python misc/scripts/install_swappy_android.py
 
       - name: Validate Android ReGen identity resources
         run: |
@@ -82,6 +120,7 @@ jobs:
           files = [
               Path("platform/android/java/editor/src/main/AndroidManifest.xml"),
               Path("platform/android/java/editor/src/main/res/drawable/regen_icon.xml"),
+              Path("platform/android/java/editor/src/main/res/values/themes.xml"),
           ]
           for path in files:
               ET.parse(path)
@@ -94,12 +133,17 @@ jobs:
           assert app.get(android + "label") == "${editorAppName}${editorBuildSuffix}"
           assert app.get(android + "icon") == "@drawable/regen_icon"
           assert "ReGen Engine" in Path("platform/android/java/editor/build.gradle").read_text()
-          print("ReGen Android label and icon references validated.")
+          themes = ET.parse(files[2]).getroot()
+          splash = next(style for style in themes.findall("style") if style.get("name") == "GodotEditorSplashScreenTheme")
+          items = {item.get("name"): (item.text or "").strip() for item in splash.findall("item")}
+          assert items.get("windowSplashScreenAnimatedIcon") == "@drawable/regen_icon"
+          assert items.get("windowSplashScreenBackground") == "#080A0D"
+          print("ReGen Android label, launcher icon, and native splash references validated.")
           PY
 
       - name: Build ReGen Android editor native libraries
         run: |
-          scons platform=android target=editor arch=arm64 production=yes generate_android_binaries=yes -j2
+          scons platform=android target=editor arch=arm64 production=yes generate_android_binaries=yes swappy=no -j2
 
       - name: Build Android editor APK
         working-directory: platform/android/java
@@ -120,6 +164,7 @@ jobs:
           fi
           cp "${apks[@]}" dist/
           for apk in dist/*.apk; do
+            unzip -l "$apk" | grep -q "lib/arm64-v8a/libregen_llama_server.so"
             "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose "$apk"
             "$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$apk" | grep -q "^package: name='com.regen.engine.editor"
             "$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$apk" | grep -q "application-label:'ReGen Engine"

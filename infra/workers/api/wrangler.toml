@@ -1,0 +1,17 @@
+name = "api"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "regen-store"
+database_id = "f8dc3cdd-18ea-4a80-881e-7337ef4a7339"
+
+[[ratelimits]]
+name = "ZIYU_RATE_LIMIT"
+namespace_id = "8712061201"
+simple = { limit = 20, period = 60 }

@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS portal_daily_traffic (
+  day TEXT PRIMARY KEY NOT NULL,
+  page_views INTEGER NOT NULL DEFAULT 0 CHECK(page_views >= 0),
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

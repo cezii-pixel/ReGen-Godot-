@@ -1,0 +1,9 @@
+; ReGen AI addon parser and editor-load fixture.
+config_version=5
+
+[application]
+config/name="ReGen AI Addon Validation"
+config/features=PackedStringArray("4.5")
+
+[editor_plugins]
+enabled=PackedStringArray("res://addons/regen_ai/plugin.cfg")

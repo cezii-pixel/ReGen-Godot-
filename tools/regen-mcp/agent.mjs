@@ -3,6 +3,13 @@ import os from "node:os";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { mkdir, readFile, writeFile, readdir, lstat, realpath, open, rename, unlink } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
+import { runGodotTask, runGodotBuild, runGodotDebugCycle } from "./engine-runner.mjs";
+import { validateAssetImport, downloadAssetBytes, decodePinnedAddonPayload } from "./asset-import.mjs";
+import { createProjectFiles } from "./project-writer.mjs";
+import { applyProjectPatch } from "./project-patch.mjs";
+import { publishGithubRelease } from "./github-release.mjs";
+import { runBlenderTask } from "./blender-runner.mjs";
+import { searchWorkspace, inspectWorkspace } from "./workspace-tools.mjs";
 import { stdin, stdout } from "node:process";
 
 function parseRelativePath(value) {
@@ -96,9 +103,291 @@ async function confirmWrite(job) {
   } finally { rl.close(); }
 }
 
+async function runDebugCycle() {
+  if (!stdin.isTTY) return { approved: false, message: "Debug cycles require an interactive local terminal." };
+  const rl = createInterface({ input: stdin, output: stdout });
+  try {
+    console.log("\nGODOT DEBUG CYCLE REQUEST");
+    console.log("Project: " + path.basename(root));
+    console.log("Stages: headless editor validation, then 120-frame smoke test if validation passes");
+    const answer = await rl.question("Type DEBUG to run both fixed checks: ");
+    if (answer.trim() !== "DEBUG") return { approved: false, message: "Debug cycle rejected locally." };
+  } finally { rl.close(); }
+  return await runGodotDebugCycle({ projectRoot: root });
+}
+
+async function confirmEngineTask(command) {
+  if (!stdin.isTTY) return false;
+  const rl = createInterface({ input: stdin, output: stdout });
+  try {
+    console.log("\nGODOT ENGINE TASK REQUEST");
+    console.log("Project: " + path.basename(root));
+    console.log("Operation: " + command.operation);
+    if (command.preset) console.log("Export preset: " + command.preset);
+    if (command.output) console.log("Output: " + command.output);
+    const answer = await rl.question("Type RUN to execute this fixed Godot operation: ");
+    return answer.trim() === "RUN";
+  } finally { rl.close(); }
+}
+
+async function confirmAssetImport(command, host, bytes, digest) {
+  if (!stdin.isTTY) return false;
+  const rl = createInterface({ input: stdin, output: stdout });
+  try {
+    console.log("\n3D / MEDIA ASSET IMPORT REQUEST");
+    console.log("Source host: " + host);
+    console.log("Workspace path: " + command.path);
+    console.log("Downloaded bytes: " + bytes);
+    console.log("SHA-256: " + digest);
+    const answer = await rl.question("Type IMPORT to save this asset into the project: ");
+    return answer.trim() === "IMPORT";
+  } finally { rl.close(); }
+}
+
+async function importAsset(command) {
+  const allowedHosts = (process.env.REGEN_ASSET_HOSTS || "").split(",").map(value => value.trim()).filter(Boolean);
+  validateAssetImport({ url: command.url, relativePath: command.path, allowedHosts });
+  const downloaded = await downloadAssetBytes(command.url, allowedHosts);
+  const digest = sha256(downloaded.bytes);
+  if (!await confirmAssetImport(command, downloaded.finalHost, downloaded.bytes.length, digest)) {
+    return { imported: false, message: "Asset import rejected locally." };
+  }
+  const parts = command.path.split("/");
+  let parent = root;
+  for (const part of parts.slice(0, -1)) {
+    parent = path.join(parent, part);
+    try {
+      const stat = await lstat(parent);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error("Asset parent paths must be regular directories.");
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      await mkdir(parent);
+    }
+  }
+  const canonicalParent = await realpath(parent);
+  if (canonicalParent !== root && !canonicalParent.startsWith(root + path.sep)) throw new Error("Asset path escaped the workspace.");
+  const destination = path.join(canonicalParent, parts.at(-1));
+  try {
+    const existing = await lstat(destination);
+    if (existing.isSymbolicLink() || !existing.isFile()) throw new Error("Only regular files may be replaced by asset imports.");
+  } catch (error) { if (error.code !== "ENOENT") throw error; }
+  const temp = path.join(canonicalParent, ".regen-asset-" + randomBytes(10).toString("hex") + ".tmp");
+  const handle = await open(temp, "wx", 0o600);
+  try { await handle.writeFile(downloaded.bytes); await handle.sync(); } finally { await handle.close(); }
+  try { await rename(temp, destination); } catch (error) { await unlink(temp).catch(() => {}); throw error; }
+  return { imported: true, path: command.path, bytes: downloaded.bytes.length, sha256: digest, content_type: downloaded.contentType, source_host: downloaded.finalHost };
+}
+
+async function createProjectFileBatch(command) {
+  return await createProjectFiles({
+    workspaceRoot: root,
+    files: command.files,
+    confirm: async preview => {
+      if (!stdin.isTTY) return false;
+      const rl = createInterface({ input: stdin, output: stdout });
+      try {
+        console.log("\nPROJECT FILE CREATION REQUEST");
+        console.log("Files: " + preview.total_files);
+        console.log("Total bytes: " + preview.total_bytes);
+        console.log("Batch SHA-256: " + preview.sha256);
+        for (const file of preview.files) console.log("  " + file.path + " (" + file.bytes + " bytes, " + file.sha256.slice(0, 12) + ")");
+        const answer = await rl.question("Type CREATE to create these new files without overwriting existing files: ");
+        return answer.trim() === "CREATE";
+      } finally { rl.close(); }
+    }
+  });
+}
+
+async function applyPatchBatch(command) {
+  return await applyProjectPatch({
+    workspaceRoot: root,
+    patches: command.patches,
+    confirm: async preview => {
+      if (!stdin.isTTY) return false;
+      const rl = createInterface({ input: stdin, output: stdout });
+      try {
+        console.log("\nMULTI-FILE PROJECT PATCH REQUEST");
+        console.log("Files: " + preview.total_files);
+        console.log("Total bytes: " + preview.total_bytes);
+        console.log("Transaction SHA-256: " + preview.transaction_sha256);
+        for (const file of preview.files) {
+          console.log("  " + file.action.toUpperCase() + " " + file.path + " (" + file.bytes + " bytes)");
+          if (file.previous_sha256) console.log("    previous: " + file.previous_sha256);
+          console.log("    next:     " + file.next_sha256);
+        }
+        console.log("Updated files receive recoverable backups under .regen-agent/backups/.");
+        const answer = await rl.question("Type PATCH to apply this exact transaction, or anything else to reject: ");
+        return answer.trim() === "PATCH";
+      } finally {
+        rl.close();
+      }
+    }
+  });
+}
+
+async function publishReleaseTask(command) {
+  return await publishGithubRelease({
+    workspaceRoot: root,
+    repository: process.env.REGEN_GITHUB_REPO,
+    token: process.env.REGEN_GITHUB_TOKEN,
+    tag: command.tag,
+    title: command.title,
+    notes: command.notes || "",
+    artifactPath: command.artifact_path,
+    confirm: async preview => {
+      if (!stdin.isTTY) return false;
+      const rl = createInterface({ input: stdin, output: stdout });
+      try {
+        console.log("\nGITHUB RELEASE PUBLISH REQUEST");
+        console.log("Repository: " + preview.repository);
+        console.log("Tag: " + preview.tag);
+        console.log("Title: " + preview.title);
+        console.log("Artifact: " + preview.artifact);
+        console.log("Bytes: " + preview.bytes);
+        console.log("SHA-256: " + preview.sha256);
+        const answer = await rl.question("Type PUBLISH to upload the artifact and publish this GitHub Release: ");
+        return answer.trim() === "PUBLISH";
+      } finally { rl.close(); }
+    }
+  });
+}
+
+async function runBlenderOperation(command) {
+  if (!stdin.isTTY) return { approved: false, message: "Blender operations require an interactive local terminal." };
+  const rl = createInterface({ input: stdin, output: stdout });
+  try {
+    console.log("\nBLENDER 3D PIPELINE REQUEST");
+    console.log("Project: " + path.basename(root));
+    console.log("Operation: " + command.operation);
+    if (command.asset_path) console.log("Asset: " + command.asset_path);
+    if (command.output_path) console.log("Output: " + command.output_path);
+    if (command.frames) console.log("Animation frames: " + command.frames);
+    const answer = await rl.question("Type BLENDER to execute this fixed Blender operation: ");
+    if (answer.trim() !== "BLENDER") return { approved: false, message: "Blender operation rejected locally." };
+  } finally { rl.close(); }
+  return await runBlenderTask({
+    projectRoot: root,
+    operation: command.operation,
+    assetPath: command.asset_path,
+    outputPath: command.output_path,
+    frames: command.frames
+  });
+}
+
+
+const AI_ADDON_REVISION = "557769701638218843bbaf78f22f8f4e7e226fbf";
+
+async function installAiAddon(command) {
+  if (command.revision !== AI_ADDON_REVISION) throw new Error("Untrusted ReGen AI addon revision.");
+  const projectPath = path.join(root, "project.godot");
+  const projectStat = await lstat(projectPath);
+  if (projectStat.isSymbolicLink() || !projectStat.isFile() || projectStat.size > 2 * 1024 * 1024) {
+    throw new Error("A regular project.godot file up to 2 MiB is required.");
+  }
+  const projectBytes = await readFile(projectPath);
+  if (projectBytes.includes(0)) throw new Error("project.godot is not UTF-8 text.");
+  let projectText = new TextDecoder("utf-8", { fatal: true }).decode(projectBytes);
+  const pluginPath = "res://addons/regen_ai/plugin.cfg";
+  if (!/^\[editor_plugins\]\s*$/m.test(projectText)) {
+    projectText = projectText.trimEnd() + "\n\n[editor_plugins]\nenabled=PackedStringArray(" + JSON.stringify(pluginPath) + ")\n";
+  } else if (!projectText.includes(pluginPath)) {
+    const sectionStart = projectText.search(/^\[editor_plugins\]\s*$/m);
+    const nextSection = projectText.slice(sectionStart + 1).search(/^\[[^\]]+\]\s*$/m);
+    const sectionEnd = nextSection < 0 ? projectText.length : sectionStart + 1 + nextSection;
+    const section = projectText.slice(sectionStart, sectionEnd);
+    const enabled = section.match(/^enabled\s*=\s*PackedStringArray\(([^)]*)\)\s*$/m);
+    if (enabled) {
+      const updated = "enabled=PackedStringArray(" + enabled[1].trim() + (enabled[1].trim() ? ", " : "") + JSON.stringify(pluginPath) + ")";
+      projectText = projectText.slice(0, sectionStart) + section.replace(enabled[0], updated) + projectText.slice(sectionEnd);
+    } else {
+      const headerEnd = projectText.indexOf("\n", sectionStart);
+      projectText = projectText.slice(0, headerEnd + 1) + "enabled=PackedStringArray(" + JSON.stringify(pluginPath) + ")\n" + projectText.slice(headerEnd + 1);
+    }
+  }
+
+  const base = "https://raw.githubusercontent.com/cezii-pixel/ReGen-Godot-/" + AI_ADDON_REVISION + "/tools/regen-mcp/ai-addon/addons/regen_ai/";
+  const downloads = [];
+  for (const file of ["plugin.cfg", "plugin.gd", "local_runtime.gd", "model_manager.gd", "patch_guard.gd", "ziyu-icon.png"]) {
+    const response = await fetch(base + file, { redirect: "error" });
+    if (!response.ok) throw new Error("Could not download pinned ReGen AI addon source (" + file + ").");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const payload = decodePinnedAddonPayload(file, bytes);
+    downloads.push({ path: "addons/regen_ai/" + file, bytes: payload.bytes, content: payload.content });
+  }
+  const changes = [
+    ...downloads,
+    { path: "project.godot", bytes: new TextEncoder().encode(projectText), content: projectText }
+  ];
+  if (!await confirmAiAddonInstall(changes)) return { installed: false, message: "ReGen AI installation rejected locally." };
+
+  const timestamp = String(Date.now());
+  for (const change of changes) {
+    const parts = change.path.split("/");
+    let parent = root;
+    for (const part of parts.slice(0, -1)) {
+      parent = path.join(parent, part);
+      try {
+        const stat = await lstat(parent);
+        if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error("Addon path contains a non-directory or symbolic link.");
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+        await mkdir(parent);
+      }
+    }
+    const destination = path.join(parent, parts.at(-1));
+    try {
+      const existing = await lstat(destination);
+      if (existing.isSymbolicLink() || !existing.isFile()) throw new Error("Only regular files can be replaced by the addon installer.");
+      const backup = path.join(root, ".regen-ai-backups", "install-" + timestamp, change.path);
+      await mkdir(path.dirname(backup), { recursive: true, mode: 0o700 });
+      await writeFile(backup, await readFile(destination), { mode: 0o600 });
+    } catch (error) { if (error.code !== "ENOENT") throw error; }
+    const temp = path.join(parent, ".regen-ai-" + randomBytes(10).toString("hex") + ".tmp");
+    const handle = await open(temp, "wx", 0o600);
+    try { await handle.writeFile(change.bytes); await handle.sync(); } finally { await handle.close(); }
+    try { await rename(temp, destination); } catch (error) { await unlink(temp).catch(() => {}); throw error; }
+  }
+  return { installed: true, files: changes.map(change => change.path), revision: AI_ADDON_REVISION, backups: ".regen-ai-backups/install-" + timestamp };
+}
+
+async function confirmAiAddonInstall(changes) {
+  if (!stdin.isTTY) return false;
+  const rl = createInterface({ input: stdin, output: stdout });
+  try {
+    console.log("\nREGEN AI ADDON INSTALL REQUEST");
+    console.log("Project: " + path.basename(root));
+    for (const change of changes) console.log("  " + change.path + " (" + change.bytes.length + " bytes, " + sha256(change.bytes) + ")");
+    console.log("Existing files will be backed up under .regen-ai-backups/.");
+    const answer = await rl.question("Type INSTALL to add or update the ReGen AI editor panel: ");
+    return answer.trim() === "INSTALL";
+  } finally { rl.close(); }
+}
+
 async function execute(command) {
   if (command.type === "workspace") {
-    return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation"], restrictions: ["workspace-scoped", "no-shell", "no-editor-control", "no-build"] };
+    return { workspace: path.basename(root), capabilities: ["workspace", "list", "read", "write-with-local-terminal-confirmation", "asset-import", "project-scaffold", "godot-import", "github-release-publish", "godot-validate", "godot-smoke-test", "godot-debug-cycle", "godot-export", "godot-android-apk-export", "godot-android-aab-export", "blender-scene-setup", "blender-model-import", "blender-animation", "blender-render", "blender-glb-export"], restrictions: ["workspace-scoped", "no-arbitrary-shell", "fixed-godot-operations-only", "local-confirmation-required"] };
+  }
+  if (command.type === "project_files") return await createProjectFileBatch(command);
+  if (command.type === "apply_patch") return await applyPatchBatch(command);
+  if (command.type === "search") return await searchWorkspace({ workspaceRoot: root, query: command.query, path: command.path, maxResults: command.max_results, caseSensitive: command.case_sensitive });
+  if (command.type === "inspect") return await inspectWorkspace({ workspaceRoot: root });
+  if (command.type === "install_ai_addon") return await installAiAddon(command);
+  if (command.type === "publish_release") return await publishReleaseTask(command);
+  if (command.type === "asset_import") return await importAsset(command);
+  if (command.type === "blender_task") return await runBlenderOperation(command);
+  if (command.type === "debug_cycle") return await runDebugCycle();
+  if (command.type === "engine_task") {
+    if (!await confirmEngineTask(command)) return { approved: false, message: "Engine task rejected locally." };
+    const buildOperations = ["export_debug", "export_release", "export_apk", "export_aab"];
+    if (buildOperations.includes(command.operation)) {
+      return await runGodotBuild({
+        projectRoot: root,
+        operation: command.operation,
+        preset: command.preset,
+        output: command.output
+      });
+    }
+    return await runGodotTask({ projectRoot: root, operation: command.operation, preset: command.preset, output: command.output });
   }
   const absolutePath = command.type === "list" && !command.path ? root : (await resolveWorkspacePath(root, command.path, { allowMissingLeaf: command.type === "write" })).absolutePath;
   if (command.type === "list") {
@@ -138,11 +427,24 @@ async function execute(command) {
 const device = await loadOrPair();
 console.log("ReGen Agent connected to relay: " + relay);
 console.log("Workspace: " + root);
-console.log("No shell execution, editor control, or build commands are available.");
+console.log("Arbitrary shell commands are disabled. Fixed Godot tasks require local RUN confirmation.");
+console.log("Set REGEN_GODOT_BIN and REGEN_BLENDER_BIN if the editor executables are not available in PATH.");
+let pairingWaitLogged = false;
 while (true) {
   try {
-    const { job } = await api("/device/poll", { deviceId: device.deviceId, tokenHash: sha256(device.token) });
-    if (!job) { await sleep(1800); continue; }
+    const poll = await api("/device/poll", { deviceId: device.deviceId, tokenHash: sha256(device.token) });
+    if (!poll.job) {
+      if (poll.pairingPending && !pairingWaitLogged) {
+        console.log("Waiting for MCP pairing. Keep this Termux session running.");
+        pairingWaitLogged = true;
+      } else if (!poll.pairingPending) {
+        pairingWaitLogged = false;
+      }
+      await sleep(1800);
+      continue;
+    }
+    pairingWaitLogged = false;
+    const { job } = poll;
     try {
       const result = await execute(job.command);
       await api("/device/result", { deviceId: device.deviceId, tokenHash: sha256(device.token), jobId: job.jobId, result });

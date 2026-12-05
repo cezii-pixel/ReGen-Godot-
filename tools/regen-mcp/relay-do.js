@@ -59,8 +59,57 @@ export class ReGenRelay {
       const { sessionId, command } = body;
       const session = await this.storage.get("session:" + sessionId);
       if (!session) return json({ error: "No paired device in this MCP session. Pair first." }, 401);
-      if (!command || !["workspace", "list", "read", "write"].includes(command.type)) return json({ error: "Unsupported operation." }, 400);
+      if (!command || !["workspace", "list", "read", "write", "engine_task", "asset_import", "project_files", "publish_release", "blender_task", "debug_cycle"].includes(command.type)) return json({ error: "Unsupported operation." }, 400);
       if (["list", "read", "write"].includes(command.type) && !validPath(command.path)) return json({ error: "Invalid workspace-relative path." }, 400);
+      if (command.type === "debug_cycle") {
+        if (Object.keys(command).some(key => key !== "type")) return json({ error: "Debug cycle takes no additional arguments." }, 400);
+      }
+      if (command.type === "blender_task") {
+        const allowed = ["version", "setup_scene", "import_asset", "animate_turntable", "render_preview", "export_glb"];
+        if (!allowed.includes(command.operation)) return json({ error: "Unsupported Blender operation." }, 400);
+        if (command.operation === "import_asset" && (typeof command.asset_path !== "string" || !validPath(command.asset_path) || !command.asset_path.startsWith("assets/models/") || !/\\.(glb|gltf|fbx|obj)$/i.test(command.asset_path))) return json({ error: "Model imports must be supported files under assets/models/." }, 400);
+        if (["render_preview", "export_glb"].includes(command.operation) && (typeof command.output_path !== "string" || !validPath(command.output_path) || !command.output_path.startsWith("builds/") || (command.operation === "render_preview" ? !/\\.png$/i.test(command.output_path) : !/\\.glb$/i.test(command.output_path)))) return json({ error: "Blender output must be a PNG preview or GLB under builds/." }, 400);
+        if (command.operation === "animate_turntable" && (!Number.isInteger(command.frames) || command.frames < 24 || command.frames > 600)) return json({ error: "Animation length must be 24 to 600 frames." }, 400);
+      }
+      if (command.type === "publish_release") {
+        if (typeof command.tag !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(command.tag)) return json({ error: "Invalid release tag." }, 400);
+        if (typeof command.title !== "string" || !command.title.trim() || command.title.length > 120) return json({ error: "Invalid release title." }, 400);
+        if (typeof command.notes !== "string" || command.notes.length > 5000) return json({ error: "Invalid release notes." }, 400);
+        if (typeof command.artifact_path !== "string" || command.artifact_path.length > 240 || !validPath(command.artifact_path) || !command.artifact_path.startsWith("builds/")) return json({ error: "Release artifact must be under builds/." }, 400);
+      }
+      if (command.type === "project_files") {
+        if (!Array.isArray(command.files) || command.files.length < 1 || command.files.length > 40) return json({ error: "Project file batch must contain 1 to 40 files." }, 400);
+        const seen = new Set();
+        let totalBytes = 0;
+        for (const file of command.files) {
+          if (!file || typeof file.path !== "string" || !validPath(file.path) || typeof file.content !== "string" || file.content.length > 500_000 || file.content.includes("\0")) return json({ error: "Invalid project file entry." }, 400);
+          if (seen.has(file.path)) return json({ error: "Duplicate project file path." }, 400);
+          seen.add(file.path);
+          totalBytes += new TextEncoder().encode(file.content).length;
+          if (totalBytes > 1_000_000) return json({ error: "Project file batch exceeds 1 MiB." }, 413);
+        }
+      }
+      if (command.type === "asset_import") {
+        if (typeof command.path !== "string" || command.path.length > 512 || typeof command.url !== "string" || command.url.length > 8192 || command.path.startsWith("/") || command.path.includes("\\") || command.path.includes("\0")) return json({ error: "Invalid asset path." }, 400);
+        const parts = command.path.split("/");
+        const allowed = { models: [".glb", ".gltf", ".fbx", ".obj", ".mtl"], animations: [".glb", ".gltf", ".fbx"], textures: [".png", ".jpg", ".jpeg", ".webp", ".tga", ".exr"], audio: [".wav", ".ogg", ".mp3", ".flac"] };
+        const category = parts[1];
+        const extension = parts.at(-1).includes(".") ? "." + parts.at(-1).split(".").at(-1).toLowerCase() : "";
+        if (parts.length < 3 || parts[0] !== "assets" || parts.some(p => !p || p === "." || p === "..") || !allowed[category]?.includes(extension)) return json({ error: "Unsupported asset destination or extension." }, 400);
+        let source;
+        try { source = new URL(command.url); } catch { return json({ error: "Invalid asset URL." }, 400); }
+        if (source.protocol !== "https:" || source.username || source.password) return json({ error: "Only HTTPS asset URLs without embedded credentials are accepted." }, 400);
+      }
+      if (command.type === "engine_task") {
+        const allowedOperations = ["version", "import", "validate", "smoke_test", "export_debug", "export_release", "export_apk", "export_aab"];
+        if (!allowedOperations.includes(command.operation)) return json({ error: "Unsupported Godot operation." }, 400);
+        const exportOperations = ["export_debug", "export_release", "export_apk", "export_aab"];
+        if (command.preset !== undefined && (typeof command.preset !== "string" || !command.preset.trim() || command.preset.length > 80)) return json({ error: "Invalid export preset." }, 400);
+        if (command.output !== undefined && (typeof command.output !== "string" || command.output.length > 240 || !validPath(command.output) || !command.output.startsWith("builds/"))) return json({ error: "Export output must be a safe relative path under builds/." }, 400);
+        if (exportOperations.includes(command.operation) && (!command.preset || !command.output)) return json({ error: "Export requires preset and output." }, 400);
+        if (command.operation === "export_apk" && !command.output.toLowerCase().endsWith(".apk")) return json({ error: "APK export output must end in .apk." }, 400);
+        if (command.operation === "export_aab" && !command.output.toLowerCase().endsWith(".aab")) return json({ error: "AAB export output must end in .aab." }, 400);
+      }
       if (command.type === "write" && (typeof command.content !== "string" || command.content.length > 500_000)) return json({ error: "Write content is missing or too large." }, 413);
       const jobId = crypto.randomUUID();
       const key = "device:" + session.deviceId;
@@ -81,7 +130,11 @@ export class ReGenRelay {
       if (!validId(deviceId) || !validHash(tokenHash)) return json({ error: "Invalid device credentials." }, 400);
       const key = "device:" + deviceId;
       const device = await this.storage.get(key);
-      if (!device || !device.paired || device.tokenHash !== tokenHash.toLowerCase()) return json({ error: "Unauthorized device." }, 401);
+      if (!device || device.tokenHash !== tokenHash.toLowerCase()) return json({ error: "Unauthorized device." }, 401);
+      // A freshly registered device must keep polling while the MCP client redeems
+      // its one-time code. Treat valid-but-unpaired credentials as a pending state,
+      // not as an authentication failure that terminates the local agent.
+      if (!device.paired) return json({ job: null, pairingPending: true });
       const queue = Array.isArray(device.queue) ? device.queue : [];
       while (queue.length) {
         const jobId = queue.shift();

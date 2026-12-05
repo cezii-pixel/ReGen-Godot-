@@ -60,6 +60,7 @@
 #include "main/main.h"
 #include "scene/gui/check_box.h"
 #include "scene/gui/flow_container.h"
+#include "scene/gui/label.h"
 #include "scene/gui/line_edit.h"
 #include "scene/gui/margin_container.h"
 #include "scene/gui/menu_bar.h"
@@ -67,8 +68,10 @@
 #include "scene/gui/panel_container.h"
 #include "scene/gui/rich_text_label.h"
 #include "scene/gui/separator.h"
+#include "scene/gui/texture_rect.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
+#include "scene/resources/style_box_flat.h"
 #include "scene/theme/theme_db.h"
 #include "servers/display/display_server.h"
 #include "servers/navigation_3d/navigation_server_3d.h"
@@ -117,8 +120,8 @@ void ProjectManager::_notification(int p_what) {
 		} break;
 
 		case NOTIFICATION_TRANSLATION_CHANGED: {
-			// TRANSLATORS: This refers to the application where users manage their Godot projects.
-			SceneTree::get_singleton()->get_root()->set_title(GODOT_VERSION_NAME + String(" - ") + TTR("Project Manager", "Application"));
+			// ReGen is the user-facing application identity.
+			SceneTree::get_singleton()->get_root()->set_title(String("ReGen Engine") + String(" - ") + TTR("Projects", "Application"));
 
 			const String line1 = TTR("You don't have any projects yet.");
 			const String line2 = TTR("Get started by creating a new one,\nimporting one that exists, or by downloading a project template from the Asset Store!");
@@ -256,11 +259,12 @@ void ProjectManager::_update_theme(bool p_skip_creation) {
 	// Update styles.
 	{
 		const int top_bar_separation = get_theme_constant("top_bar_separation", EditorStringName(Editor));
-		root_container->add_theme_constant_override("margin_left", top_bar_separation);
-		root_container->add_theme_constant_override("margin_top", top_bar_separation);
-		root_container->add_theme_constant_override("margin_bottom", top_bar_separation);
-		root_container->add_theme_constant_override("margin_right", top_bar_separation);
-		main_vbox->add_theme_constant_override("separation", top_bar_separation);
+		const int regen_content_inset = top_bar_separation + 3 * EDSCALE;
+		root_container->add_theme_constant_override("margin_left", regen_content_inset);
+		root_container->add_theme_constant_override("margin_top", regen_content_inset);
+		root_container->add_theme_constant_override("margin_bottom", regen_content_inset);
+		root_container->add_theme_constant_override("margin_right", regen_content_inset);
+		main_vbox->add_theme_constant_override("separation", top_bar_separation + 2 * EDSCALE);
 
 		background_panel->add_theme_style_override(SceneStringName(panel), get_theme_stylebox("Background", EditorStringName(EditorStyles)));
 		main_view_container->add_theme_style_override(SceneStringName(panel), get_theme_stylebox("panel_container", "ProjectManager"));
@@ -299,7 +303,7 @@ void ProjectManager::_update_theme(bool p_skip_creation) {
 			erase_btn->set_button_icon(get_editor_theme_icon("Remove"));
 			erase_missing_btn->set_button_icon(get_editor_theme_icon("Clear"));
 			create_tag_btn->set_button_icon(get_editor_theme_icon("Add"));
-			donate_btn->set_button_icon(get_editor_theme_icon("Heart"));
+			donate_btn->set_button_icon(get_editor_theme_icon("ExternalLink"));
 
 			tag_error->add_theme_color_override(SceneStringName(font_color), get_theme_color("error_color", EditorStringName(Editor)));
 			tag_edit_error->add_theme_color_override(SceneStringName(font_color), get_theme_color("error_color", EditorStringName(Editor)));
@@ -1443,7 +1447,7 @@ void ProjectManager::_titlebar_resized() {
 }
 
 void ProjectManager::_open_donate_page() {
-	OS::get_singleton()->shell_open("https://fund.godotengine.org/?ref=project_manager");
+	OS::get_singleton()->shell_open("https://engine.regen-engine.workers.dev");
 }
 
 // Object methods.
@@ -1571,7 +1575,8 @@ ProjectManager::ProjectManager() {
 
 		title_bar_logo = memnew(Button);
 		title_bar_logo->set_flat(true);
-		title_bar_logo->set_tooltip_text(TTR("About Godot"));
+		title_bar_logo->set_tooltip_text(TTR("About ReGen"));
+		title_bar_logo->set_custom_minimum_size(Size2(136, 32) * EDSCALE);
 		left_hbox->add_child(title_bar_logo);
 		title_bar_logo->connect(SceneStringName(pressed), callable_mp(this, &ProjectManager::_show_about));
 
@@ -1649,6 +1654,42 @@ ProjectManager::ProjectManager() {
 		local_projects_vb = memnew(VBoxContainer);
 		local_projects_vb->set_name("LocalProjectsTab");
 		_add_main_view(MAIN_VIEW_PROJECTS, TTRC("Projects"), Ref<Texture2D>(), local_projects_vb);
+
+		// ReGen welcome card.
+		{
+			PanelContainer *welcome_card = memnew(PanelContainer);
+			welcome_card->set_name("ReGenWelcomeCard");
+			Ref<StyleBoxFlat> welcome_style;
+			welcome_style.instantiate();
+			welcome_style->set_bg_color(Color::hex(0x11171AFF));
+			welcome_style->set_corner_radius_all(8 * EDSCALE);
+			welcome_style->set_border_width(SIDE_LEFT, 3 * EDSCALE);
+			welcome_style->set_border_color(theme->get_color("accent_color", EditorStringName(Editor)));
+			welcome_style->set_content_margin_all(22 * EDSCALE);
+			welcome_card->add_theme_style_override("panel", welcome_style);
+			local_projects_vb->add_child(welcome_card);
+
+			VBoxContainer *welcome_header = memnew(VBoxContainer);
+			welcome_header->set_name("ReGenWelcomeHeader");
+			welcome_header->add_theme_constant_override("separation", 5 * EDSCALE);
+			welcome_card->add_child(welcome_header);
+
+			TextureRect *welcome_logo = memnew(TextureRect);
+			welcome_logo->set_texture(get_editor_theme_icon(SNAME("Logo")));
+			welcome_logo->set_custom_minimum_size(Size2(210, 64) * EDSCALE);
+			welcome_logo->set_stretch_mode(TextureRect::STRETCH_KEEP_ASPECT_CENTERED);
+			welcome_logo->set_expand_mode(TextureRect::EXPAND_FIT_WIDTH_PROPORTIONAL);
+			welcome_header->add_child(welcome_logo);
+
+			Label *welcome_title = memnew(Label(TTRC("Create. Iterate. Ship.")));
+			welcome_title->add_theme_font_override(SceneStringName(font), theme->get_font(SNAME("bold"), EditorStringName(EditorFonts)));
+			welcome_title->add_theme_font_size_override(SNAME("font_size"), 22 * EDSCALE);
+			welcome_header->add_child(welcome_title);
+
+			Label *welcome_subtitle = memnew(Label(TTRC("Your 2D and 3D projects, assets, and tools in one workspace.")));
+			welcome_subtitle->add_theme_color_override(SceneStringName(font_color), theme->get_color(SNAME("font_disabled_color"), EditorStringName(Editor)));
+			welcome_header->add_child(welcome_subtitle);
+		}
 
 		// Project list's top bar.
 		{
@@ -1854,7 +1895,8 @@ ProjectManager::ProjectManager() {
 			sidebar_buttons_containter->add_child(erase_missing_btn);
 
 			donate_btn = memnew(Button);
-			donate_btn->set_text(TTRC("Donate"));
+			donate_btn->set_text(TTRC("ReGen Website"));
+			donate_btn->set_tooltip_text(TTRC("Open the official ReGen portal."));
 			donate_btn->connect(SceneStringName(pressed), callable_mp(this, &ProjectManager::_open_donate_page));
 			project_list_sidebar->add_child(donate_btn);
 		}

@@ -526,5 +526,17 @@
 
 # ReGen project tooling
 /tools/regen-local-bridge/ @cezii-pixel
-/tools/regen-mcp/ @cezii-pixel
+/tools/regen-mcp/ @godotengine/buildsystem @cezii-pixel
+/tools/regen-mcp/ai-addon/tests/ @godotengine/tests @cezii-pixel
 /docs/REGEN_CONTRIBUTING.md @cezii-pixel
+
+# ReGen-owned integrations and service infrastructure.
+/modules/regen_core/                             @cezii-pixel
+/modules/regen_core/config.py                    @cezii-pixel @godotengine/buildsystem
+/modules/regen_core/doc_classes/                 @cezii-pixel @godotengine/documentation
+/modules/regen_core/tests/                       @cezii-pixel @godotengine/tests
+/infra/workers/                                @cezii-pixel
+/tools/regen-store/                            @cezii-pixel
+/tools/regen-download-portal/                  @cezii-pixel
+/docs/INFRASTRUCTURE.md                        @cezii-pixel
+/docs/REGEN_SERVICE_HOSTNAMES.md               @cezii-pixel

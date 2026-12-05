@@ -7,7 +7,7 @@ def configure(env):
 
 
 def get_doc_classes():
-    return ["ReGenRuntimeInfo"]
+    return ["ReGenRuntimeInfo", "ReGenResourceManager"]
 
 
 def get_doc_path():

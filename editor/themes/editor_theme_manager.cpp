@@ -357,9 +357,15 @@ EditorThemeManager::ThemeConfiguration EditorThemeManager::_create_theme_config(
 				preset_accent_color = Color(0.15, 0.55, 0.82);
 				preset_base_color = Color(0.89, 0.86, 0.79);
 				preset_contrast = light_contrast;
+			} else if (config.preset == "ReGen") {
+				// ReGen identity: graphite surfaces with a restrained mint accent.
+				preset_accent_color = Color::hex(0x7AD7C0FF);
+				preset_base_color = Color::hex(0x171B1EFF);
+				preset_contrast = 0.20;
+				preset_icon_saturation = 0.88;
 			} else { // Default
-				preset_accent_color = Color(0.337, 0.62, 1.0);
-				preset_base_color = Color(0.161, 0.161, 0.161);
+				preset_accent_color = Color(0.38, 0.60, 0.78);
+				preset_base_color = Color(0.11, 0.12, 0.14);
 			}
 
 			config.accent_color = preset_accent_color;

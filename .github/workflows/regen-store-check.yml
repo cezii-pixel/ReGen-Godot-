@@ -1,0 +1,89 @@
+name: ReGen Store API checks
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "tools/regen-store/**"
+      - ".github/workflows/regen-store-check.yml"
+  pull_request:
+    paths:
+      - "tools/regen-store/**"
+      - ".github/workflows/regen-store-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate Store worker and D1 schema
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check Worker JavaScript syntax
+        run: |
+          node --check tools/regen-store/src/index.js
+          node --check tools/regen-store/src/api.js
+
+      - name: Test Store kind and category routes
+        run: node --test tools/regen-store/store.test.mjs
+
+      - name: Validate D1 migrations and catalog filters
+        run: |
+          python - <<'PY'
+          import pathlib
+          import sqlite3
+
+          migration_dir = pathlib.Path("tools/regen-store/migrations")
+          migrations = sorted(migration_dir.glob("[0-9]*.sql"))
+          if not migrations:
+              raise SystemExit("No Store migrations found.")
+
+          db = sqlite3.connect(":memory:")
+          for migration in migrations:
+              db.executescript(migration.read_text())
+              print(f"Applied {migration.name}")
+
+          tables = {row[0] for row in db.execute(
+              "SELECT name FROM sqlite_master WHERE type='table'"
+          )}
+          required = {"publishers", "assets", "releases", "tags", "asset_tags"}
+          missing = required - tables
+          if missing:
+              raise SystemExit(f"Missing Store tables: {sorted(missing)}")
+
+          columns = {row[1] for row in db.execute("PRAGMA table_info(assets)")}
+          missing_columns = {"item_kind", "category"} - columns
+          if missing_columns:
+              raise SystemExit(f"Missing catalog columns: {sorted(missing_columns)}")
+
+          publisher = db.execute(
+              "SELECT slug, name, verified FROM publishers WHERE slug='regen-team'"
+          ).fetchone()
+          if publisher != ("regen-team", "ReGen Team", 1):
+              raise SystemExit(f"Unexpected ReGen publisher seed: {publisher!r}")
+
+          db.execute(
+              "INSERT INTO assets (publisher_id, slug, name, license_type, license_url, item_kind, category) VALUES (1, 'test-plugin', 'Test Plugin', 'MIT', 'https://opensource.org/license/mit', 'plugin', 'AI')"
+          )
+          db.execute(
+              "INSERT INTO assets (publisher_id, slug, name, license_type, license_url, asset_type, item_kind, category) VALUES (1, 'test-template', 'Test Template', 'MIT', 'https://opensource.org/license/mit', 'template', 'asset', 'Templates')"
+          )
+          plugin_count = db.execute(
+              "SELECT COUNT(*) FROM assets WHERE status='draft' AND item_kind='plugin' AND category='AI'"
+          ).fetchone()[0]
+          template_count = db.execute(
+              "SELECT COUNT(*) FROM assets WHERE status='draft' AND asset_type='template'"
+          ).fetchone()[0]
+          if plugin_count != 1 or template_count != 1:
+              raise SystemExit("Plugin/category/template catalog filters did not return expected rows.")
+          print("D1 migrations, plugin categories, and template filters validated.")
+          PY
